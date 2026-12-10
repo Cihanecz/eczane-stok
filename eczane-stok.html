@@ -451,6 +451,7 @@ button.lj{cursor:pointer} button.lj:hover{background:var(--hover)}
       <button class="ust-dugme hasta" id="depoDugme" type="button" aria-label="Depolar"><span>🏷️</span><span class="ek-yazi">Depolar</span><b class="hrozet gizli" id="depoRozet"></b></button>
       <button class="ust-dugme hasta" id="nvDugme" type="button" aria-label="Ne verelim"><span>💊</span><span class="ek-yazi">Ne Verelim</span></button>
       <button class="ust-dugme hasta" id="ibDugme" type="button" aria-label="Bu ilaç neydi"><span>🔎</span><span class="ek-yazi">Bu İlaç Neydi?</span></button>
+      <button class="ust-dugme hasta" id="muadilDugme" type="button" aria-label="Yabancı ilaç muadili"><span>🌍</span><span class="ek-yazi">Muadil</span></button>
       <button class="ust-dugme hasta" id="siparisDugme" type="button" aria-label="Sipariş takibi"><span>📦</span><span class="ek-yazi">Sipariş</span><b class="hrozet gizli" id="siparisRozet"></b></button>
       <button class="ust-dugme hasta" id="saymDugme" type="button" aria-label="Stok sayımı"><span>🔢</span><span class="ek-yazi">Stok Sayımı</span></button>
       <button class="ust-dugme hasta" id="puanDugme" type="button" aria-label="Puan"><span>🎁</span><span class="ek-yazi">Puan</span></button>
@@ -508,6 +509,7 @@ button.lj{cursor:pointer} button.lj:hover{background:var(--hover)}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="muadil.js"></script>
 <script>
 const SUPABASE_URL = "https://crgfvsfncazexynzhwmo.supabase.co";
 const SUPABASE_KEY = "sb_publishable_WqWzwvumk9pMhBoV6LeMMA_tEgvzbPw";
@@ -785,14 +787,15 @@ function yonlendir(){
   document.body.dataset.ekran = (h.split("/")[0] || "ana");
   window.scrollTo(0,0);
   const _base = h.split("/")[0] || "";
-  if(["","neverelim","ilacbul","hastalar","siparis","depolar","sayim","puan","todo","mumessil"].includes(_base)) SON_BOLUM = _base;
+  if(["","neverelim","ilacbul","muadil","hastalar","siparis","depolar","sayim","puan","todo","mumessil"].includes(_base)) SON_BOLUM = _base;
   if(h.startsWith("urun/")) return urunKarti(h.slice(5));
   if(h.startsWith("liste/")) return liste(h.slice(6));
   if(h.startsWith("ara/")) return aramaSonucu(h.slice(4));
   if(h.startsWith("depoara/")) return depoAraSayfasi(h.slice(8));
-  $("#hastaDugme").classList.remove("aktif"); $("#depoDugme").classList.remove("aktif"); $("#nvDugme").classList.remove("aktif"); $("#ibDugme").classList.remove("aktif"); $("#siparisDugme").classList.remove("aktif"); $("#saymDugme").classList.remove("aktif"); $("#puanDugme").classList.remove("aktif"); $("#todoDugme").classList.remove("aktif"); $("#mumDugme").classList.remove("aktif");
+  $("#hastaDugme").classList.remove("aktif"); $("#depoDugme").classList.remove("aktif"); $("#nvDugme").classList.remove("aktif"); $("#ibDugme").classList.remove("aktif"); $("#muadilDugme") && $("#muadilDugme").classList.remove("aktif"); $("#siparisDugme").classList.remove("aktif"); $("#saymDugme").classList.remove("aktif"); $("#puanDugme").classList.remove("aktif"); $("#todoDugme").classList.remove("aktif"); $("#mumDugme").classList.remove("aktif");
   if(h==="neverelim" || h.startsWith("neverelim/")) return neVerelim(h.slice(10));
   if(h==="ilacbul" || h.startsWith("ilacbul/")) return ilacBul(h.slice(8));
+  if(h==="muadil") return muadilSayfasi();
   if(h==="hastalar") return hastaSayfasi();
   if(h==="siparis") return siparisSayfasi();
   if(h==="sayim") return saymaSayfasi();
@@ -3600,6 +3603,7 @@ $("#hastaDugme").addEventListener("click", ()=>{ location.hash = "hastalar"; });
 $("#depoDugme").addEventListener("click", ()=>{ location.hash = "depolar"; });
 $("#nvDugme").addEventListener("click", ()=>{ location.hash = "neverelim"; });
 $("#ibDugme").addEventListener("click", ()=>{ location.hash = "ilacbul"; });
+$("#muadilDugme") && $("#muadilDugme").addEventListener("click", ()=>{ location.hash = "muadil"; });
 /* ---------- karekod / barkod okutma (telefon kamerası) ---------- */
 let SON_OKUTMA = null;
 // GS1 karekod: (01) GTIN 14 · (21) seri · (17) SKT YYMMDD · (10) parti
