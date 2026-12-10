@@ -70,8 +70,9 @@ let SOZLUK = new Map();      // anahtar -> grup no listesi
 let ISKELET = new Map();     // ünsüz iskeleti -> anahtar listesi
 let GRUP_ANAHTAR = [];
 let TUM_ANAHTAR = [];
+let PREFIX = new Map();     // ilk 4 harf -> anahtar listesi (yarım/hatalı okuma için)
 function indexKur(){
-  SOZLUK = new Map(); ISKELET = new Map(); GRUP_ANAHTAR = [];
+  SOZLUK = new Map(); ISKELET = new Map(); GRUP_ANAHTAR = []; PREFIX = new Map();
   ILACLAR.forEach((g,i)=>{
     const anah = [...new Set(g[0].split(/[^\p{L}]+/u).map(anahtar).filter(k => k.length>=4 && !BOS.has(k)))];
     GRUP_ANAHTAR[i]=anah;
@@ -83,6 +84,7 @@ function indexKur(){
     });
   });
   TUM_ANAHTAR = [...SOZLUK.keys()];
+  for (const a of TUM_ANAHTAR){ if (a.length>=4){ const p=a.slice(0,4); if(!PREFIX.has(p)) PREFIX.set(p,[]); PREFIX.get(p).push(a); } }
   esAnlamKur();
 }
 function mesafe1(a,b){
@@ -233,8 +235,18 @@ function bul(metin){
     if (k.length<4 || BOS.has(k)) continue;
     if (ES_ANLAM.has(k)){ ES_ANLAM.get(k).forEach(h=>{ bulunan.set(h,'kesin'); kaynak.set(h,kelime); }); continue; }
     if (SOZLUK.has(k)){ bulunan.set(k,'kesin'); kaynak.set(k,kelime); continue; }
-    if (k.length>=7) for (const a of TUM_ANAHTAR) if (mesafe1(k,a) && !bulunan.has(a)){ bulunan.set(a,'tahmin'); kaynak.set(a,kelime); }
+    // yarım okunmuş: anahtar, bir etken madde anahtarının başı mı ("paracetam" -> "parasetamol")
+    // en az 7 harf + anahtarın %70'ini kapsasın (kısa/genel kelimeler yanlış ilaca kaçmasın: "extra"->"extractum" olmasın)
+    if (k.length>=7){ const p=PREFIX.get(k.slice(0,4)); if (p) for (const a of p) if (a.length>k.length && a.startsWith(k) && k.length>=0.7*a.length && !bulunan.has(a)){ bulunan.set(a,'tahmin'); kaynak.set(a,kelime); } }
+    // 1 harf okuma hatası — ama yalnız AYNI ilk-4-harf öbeğinde (yanlış ilaca kaçmasın)
+    if (k.length>=7){ const p=PREFIX.get(k.slice(0,4)); if (p) for (const a of p) if (mesafe1(k,a) && !bulunan.has(a)){ bulunan.set(a,'tahmin'); kaynak.set(a,kelime); } }
   }
+  // bölünmüş kelime: komşu latin parçalarını birleştirip dene ("para cetamol" -> "paracetamol")
+  { const parca = temizMetin.split(/[^\p{L}]+/u).filter(x=>x && !arapMi(x) && !asyaMi(x));
+    for (let i=0;i<parca.length-1;i++) for (let j=2;j<=3 && i+j<=parca.length;j++){
+      const m = anahtar(parca.slice(i,i+j).join(''));
+      if (m.length>=6 && SOZLUK.has(m) && !bulunan.has(m)){ bulunan.set(m,'tahmin'); kaynak.set(m, parca.slice(i,i+j).join(' ')); }
+    } }
   if ([...bulunan.keys()].some(k=>!ZAYIF.has(k))) for (const k of [...bulunan.keys()]) if (ZAYIF.has(k)) bulunan.delete(k);
   const puan = new Map();
   bulunan.forEach((tur,k)=>SOZLUK.get(k).forEach(i=>{
@@ -376,9 +388,12 @@ async function muadilSayfasi(q){
 
 async function kucult(dosya){
   const img = await createImageBitmap(dosya);
-  const olcek = Math.min(1, 2000/Math.max(img.width,img.height));
-  const c = document.createElement('canvas'); c.width=img.width*olcek; c.height=img.height*olcek;
-  const x = c.getContext('2d'); x.filter='grayscale(1) contrast(1.3)'; x.drawImage(img,0,0,c.width,c.height);
+  const uzun = Math.max(img.width, img.height);
+  const hedef = uzun < 1600 ? 1600 : Math.min(uzun, 2800);   // küçük fotoğrafı büyüt, büyüğü makul tut
+  const olcek = hedef / uzun;
+  const c = document.createElement('canvas'); c.width=Math.round(img.width*olcek); c.height=Math.round(img.height*olcek);
+  const x = c.getContext('2d'); x.imageSmoothingEnabled=true; x.imageSmoothingQuality='high';
+  x.filter='grayscale(1) contrast(1.6) brightness(1.06)'; x.drawImage(img,0,0,c.width,c.height);
   return c;
 }
 async function fotoOku(e){
@@ -392,9 +407,12 @@ async function fotoOku(e){
     durum.textContent = 'Yazı okunuyor… (ilk seferde dil dosyaları indiği için 1-2 dk sürebilir)';
     const tuval = await kucult(dosya);
     const worker = await Tesseract.createWorker(diller, 1, { logger: m => { if (m.status==='recognizing text') durum.textContent = 'Yazı okunuyor… %'+Math.round(m.progress*100); } });
-    const { data } = await worker.recognize(tuval);
+    let txt = '';
+    for (const psm of ['3','11','6']){   // otomatik + dağınık + blok: üçünü birleştir, kutu yazısını daha iyi yakala
+      try{ await worker.setParameters({ tessedit_pageseg_mode: psm, preserve_interword_spaces:'1', user_defined_dpi:'300' }); const { data } = await worker.recognize(tuval); txt += '\n' + (data.text||''); }catch(_){}
+    }
     await worker.terminate();
-    document.getElementById('mu-metin').value = okunanTemizle(data.text);
+    document.getElementById('mu-metin').value = okunanTemizle(txt);
     durum.textContent = 'Okuma bitti. Sonuçlar aşağıda.';
     araCiz();
   }catch(hata){ durum.textContent = 'Okuma yapılamadı: ' + (hata.message||hata) + ' — İnterneti kontrol et ya da etken maddeyi elle yaz.'; }
