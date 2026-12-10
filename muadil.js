@@ -71,9 +71,11 @@ let ISKELET = new Map();     // ünsüz iskeleti -> anahtar listesi
 let GRUP_ANAHTAR = [];
 let TUM_ANAHTAR = [];
 let PREFIX = new Map();     // ilk 4 harf -> anahtar listesi (yarım/hatalı okuma için)
+const GENEL_GRUP = /\b(other|others|various|miscellaneous|combination|combinations|preparation|preparations|indifferent|nutrients|agents|diğer|çeşitli|kombinasyon|kombinasyonu|kombinasyonlar|kombine)\b/i;
 function indexKur(){
   SOZLUK = new Map(); ISKELET = new Map(); GRUP_ANAHTAR = []; PREFIX = new Map();
   ILACLAR.forEach((g,i)=>{
+    if (GENEL_GRUP.test(g[0])){ GRUP_ANAHTAR[i]=[]; return; }   // TİTCK şemsiye kategorilerini atla (gerçek etken madde değil)
     const anah = [...new Set(g[0].split(/[^\p{L}]+/u).map(anahtar).filter(k => k.length>=4 && !BOS.has(k)))];
     GRUP_ANAHTAR[i]=anah;
     anah.forEach(k=>{
@@ -431,10 +433,11 @@ function araCiz(){
     satirHtml('Etken madde', ilk.length ? ilk.map(x=>buyukHarf(ILACLAR[x.i][0])).join(' · ') : 'Bulunamadı', kutudaYazan.length ? 'Kutuda yazan: '+kutudaYazan.join(', ') : '') +
     satirHtml('Doz', dozlar.length ? dozlar.map(d=>d.replace('.',',').replace(/ (MG|MCG|ML|G)$/,(m,b)=>' '+b.toLowerCase())).join(' · ') : 'Okunamadı', dozlar.length ? '' : 'Dozu aşağıya yazıp (ör. 500 mg) Ara\'ya basabilirsin.') +
     (sonListe.some(x=>x.tahmin) ? '<p class="mu-not" style="color:#b45309">⚠️ Farklı alfabeden/bulanık yazıdan bulundu, tahmindir. Kutuyla karşılaştır.</p>' : '');
-  if (!sonListe.length){ kutu.innerHTML='Eşleşen etken madde bulunamadı. Kutudaki İngilizce etken maddeyi (genelde ilaç adının altında küçük yazar) yukarı yazıp tekrar dene.'; return; }
+  const goster = sonListe.filter(x => x.oran>=1 || x.eslesen>=2);   // zayıf/tek-kelime eşleşmeleri gösterme (çöp liste olmasın)
+  if (!goster.length){ kutu.innerHTML='Net bir eşleşme çıkmadı. Kutudaki İngilizce etken maddeyi (ilaç adının altında küçük yazar) "elle" kutusuna yazıp tekrar dene.'; return; }
   kutu.innerHTML = '';
   let elimizdeToplam = 0;
-  for (const s of sonListe){
+  for (const s of goster){
     const em = ILACLAR[s.i][0];
     const atc = [...new Set(s.gruplar.map(i=>ILACLAR[i][1]))].filter(Boolean).join(', ');
     // ürünleri topla (ad+barkod), ada göre tekille
