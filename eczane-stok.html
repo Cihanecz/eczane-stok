@@ -517,6 +517,30 @@ const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 // aynı adreste birden çok eczane olabilir: tarayıcı anahtarlarını projeye göre ayır
 const ANAHTAR = k => k + "_" + new URL(SUPABASE_URL).hostname.split(".")[0];
 
+/* ---------- veri önbelleği (egress / bant genişliği düşürür) ----------
+   Büyük tablolar her açılışta tekrar indirilmesin. Veri yalnız toplayıcı
+   yeni veri çekince değişir; önbellek bu "sürüm"e (son_toplama) bağlı,
+   değişince kendiliğinden tazelenir. Bellek + localStorage. */
+let _SURUM=null, _SURUM_T=0;
+async function veriSurumu(){
+  if(_SURUM && Date.now()-_SURUM_T < 600000) return _SURUM;
+  try{ const { data } = await db.from("toplama_kaydi").select("zaman").eq("durum","tamam").order("zaman",{ascending:false}).limit(1);
+    _SURUM = (data && data[0] && data[0].zaman) || "0"; }
+  catch(e){ if(!_SURUM) _SURUM = "0"; }
+  _SURUM_T = Date.now(); return _SURUM;
+}
+const _BELLEK = new Map();
+async function onbellek(key, uret){
+  const ver = await veriSurumu(); const mk = key+"::"+ver;
+  if(_BELLEK.has(mk)) return _BELLEK.get(mk);
+  try{ const raw = localStorage.getItem(ANAHTAR("ob_"+key)); if(raw){ const o = JSON.parse(raw); if(o.v===ver){ _BELLEK.set(mk,o.d); return o.d; } } }catch(e){}
+  const d = await uret();            // hata olursa yukarı fırlar, çağıran yakalar
+  _BELLEK.set(mk, d);
+  try{ localStorage.setItem(ANAHTAR("ob_"+key), JSON.stringify({v:ver,d})); }
+  catch(e){ try{ Object.keys(localStorage).forEach(k=>{ if(k.indexOf("ob_")>-1) localStorage.removeItem(k); }); localStorage.setItem(ANAHTAR("ob_"+key), JSON.stringify({v:ver,d})); }catch(_){} }
+  return d;
+}
+
 /* ---------- yardımcılar ---------- */
 const $ = s => document.querySelector(s);
 const TL = new Intl.NumberFormat("tr-TR",{style:"currency",currency:"TRY",maximumFractionDigits:0});
@@ -880,8 +904,8 @@ function gunlukGrafik(g){
 async function anaEkran(){
   yukleniyor();
   const [a, pn, , , olu, hic] = await Promise.all([db.rpc("ana_ekran"), db.rpc("panel"), eczaneAdiYukle(), eczaciAdiYukle(),
-    stokToplam(()=>db.from("urun_ozet").select("stok_maliyet").gt("stok",0).or(OLU_FILTRE())),
-    stokToplam(()=>db.from("urun_ozet").select("stok_maliyet").gt("stok",0).is("son_satis",null).or(HIC_FILTRE()))]);
+    stokToplam("olu",()=>db.from("urun_ozet").select("stok_maliyet").gt("stok",0).or(OLU_FILTRE())),
+    stokToplam("hic",()=>db.from("urun_ozet").select("stok_maliyet").gt("stok",0).is("son_satis",null).or(HIC_FILTRE()))]);
   if(a.error) return hataGoster(a.error);
   const o = a.data, P = pn.error ? null : pn.data;
   if(!o.stok_tarihi){
@@ -1058,11 +1082,15 @@ const OLU_FILTRE = () => `son_satis.lt.${gunSonra(-180)},and(son_satis.is.null,o
 // Hiç satmayan: hiç satış yok ve en az 1 aydır elde (alış kaydı yoksa eski stok)
 const HIC_FILTRE = () => `son_alis.is.null,son_alis.lt.${gunSonra(-30)}`;
 // Ana ekran kartları için kalem ve maliyet toplamı (sayfa sayfa okur)
-async function stokToplam(sorgu){
-  let kalem = 0, tl = 0;
-  for(let i=0;i<20000;i+=1000){ const { data, error } = await sorgu().range(i, i+999); if(error) return null;
-    for(const r of data){ kalem++; tl += Number(r.stok_maliyet)||0; } if(data.length < 1000) break; }
-  return { kalem, tl };
+async function stokToplam(anahtar, sorgu){
+  try{
+    return await onbellek("toplam_"+anahtar, async()=>{
+      let kalem = 0, tl = 0;
+      for(let i=0;i<20000;i+=1000){ const { data, error } = await sorgu().range(i, i+999); if(error) throw error;
+        for(const r of data){ kalem++; tl += Number(r.stok_maliyet)||0; } if(data.length < 1000) break; }
+      return { kalem, tl };
+    });
+  }catch(e){ return null; }
 }
 // Miadına kadar satılamayacak kutu tahmini: önce miadı en yakın parti satılır (FEFO).
 // Aylık hız: son 3 ay ortalaması; yeterli satış varsa son 12 ayın aylık dağılımıyla mevsime göre düzeltilir.
@@ -1121,8 +1149,7 @@ async function liste(k){
     return;
   }
   yukleniyor();
-  const { data, error } = await L.sorgu();
-  if(error) return hataGoster(error);
+  let data; try { data = await onbellek("liste_"+k, async()=>{ const r = await L.sorgu(); if(r.error) throw r.error; return r.data; }); } catch(e){ return hataGoster(e); }
   $("#icerik").innerHTML = `
     <button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
     <div class="liste-ust">
@@ -1503,9 +1530,7 @@ let NV = null, nvNo = 0, nvZaman, nvSon = null, nvSecili = new Set();
 const nvAnahtar = b => String(b||"").replace(/^0+/,"");
 async function nvVeri(){
   if(NV) return NV;
-  const { data, error } = await db.from("ayar").select("deger").eq("anahtar","kolay_etiket_veri").maybeSingle();
-  if(error) throw error;
-  const v = data ? JSON.parse(data.deger) : { alanlar:[], l:[] };
+  const v = await onbellek("nv_veri", async()=>{ const { data, error } = await db.from("ayar").select("deger").eq("anahtar","kolay_etiket_veri").maybeSingle(); if(error) throw error; return data ? JSON.parse(data.deger) : { alanlar:[], l:[] }; });
   const i = n => v.alanlar.indexOf(n);
   const ib = i("barkod"), ia = i("ad"), ie = i("endikasyon");
   NV = v.l.map(x=>{ const a = araMetni(x[ie]+" "+x[ia]); return { k:nvAnahtar(x[ib]), ad:x[ia], en:x[ie]||"", ara:" "+a, kelimeler:a.split(" ").filter(Boolean), sk:nvSekil(x[ia], x[ie]) }; });
@@ -1703,14 +1728,16 @@ let ibStokBar = null;
 function ibBarNorm(b){ b = String(b||"").replace(/\D/g,""); return b.replace(/^0+/,"") || "0"; }
 async function ibStokKur(){
   if(ibStok) return ibStok;
+  // Ham satırları (barkod,ad) önbelleğe al; indeks her oturumda bunlardan kurulur (egress düşer).
+  let rows;
+  try{ rows = await onbellek("ib_stok_rows", async()=>{
+    const out = [];
+    for(let s=0;s<40000;s+=1000){ const { data, error } = await db.from("urun_ozet").select("barkod,ad").gt("stok",0).range(s, s+999); if(error) throw error; out.push(...data); if(data.length < 1000) break; }
+    return out;
+  }); }catch(e){ rows = []; }
   const idx = {}, bar = new Set();
-  for(let s=0;s<40000;s+=1000){
-    const { data, error } = await db.from("urun_ozet").select("barkod,ad").gt("stok",0).range(s, s+999);
-    if(error) break;
-    for(const r of data){ if(r.barkod) bar.add(ibBarNorm(r.barkod)); const k = ibKelimeler(r.ad||""); const set = new Set(k); const ilk = k.find(t=>!IB_GENEL.has(t) && !/^\d/.test(t));
-      if(ilk){ (idx[ilk] = idx[ilk] || []).push(set); } }
-    if(data.length < 1000) break;
-  }
+  for(const r of rows){ if(r.barkod) bar.add(ibBarNorm(r.barkod)); const k = ibKelimeler(r.ad||""); const set = new Set(k); const ilk = k.find(t=>!IB_GENEL.has(t) && !/^\d/.test(t));
+    if(ilk){ (idx[ilk] = idx[ilk] || []).push(set); } }
   ibStok = idx; ibStokBar = bar; return idx;
 }
 function ibStokta(d){

@@ -187,21 +187,32 @@ function okunanTemizle(t){
 /* ---------- Stok (elimizde olanlar) ---------- */
 function barNorm(b){ b = String(b||'').replace(/\D/g,''); return b.replace(/^0+/,'') || ''; }
 function adKey(ad){ return String(ad||'').toLocaleUpperCase('tr').replace(/İ/g,'I').replace(/Ş/g,'S').replace(/Ç/g,'C').replace(/Ğ/g,'G').replace(/Ö/g,'O').replace(/Ü/g,'U').toLowerCase().replace(/[^a-z0-9]+/g,''); }
+async function muSurum(){
+  try{ const { data } = await db.from('toplama_kaydi').select('zaman').eq('durum','tamam').order('zaman',{ascending:false}).limit(1);
+    return (data && data[0] && data[0].zaman) || '0'; }catch(e){ return '0'; }
+}
 async function stokYukle(){
   if (STOK) return STOK;
-  const bar = new Map(), ad = new Map(), pre = new Map();
-  try{
-    for (let s=0;s<80000;s+=1000){
-      const { data, error } = await db.from('urun_ozet').select('barkod,ad,stok').gt('stok',0).range(s,s+999);
-      if (error) break;
-      for (const r of data){
-        const st = Number(r.stok)||0; if (st<=0) continue;
-        const b = barNorm(r.barkod); if (b && !bar.has(b)) bar.set(b,{ad:r.ad,stok:st});
-        const k = adKey(r.ad); if (k){ if(!ad.has(k)) ad.set(k,{ad:r.ad,stok:st}); const p=k.slice(0,18); if(p.length>=12 && !pre.has(p)) pre.set(p,{ad:r.ad,stok:st}); }
+  const ck = 'mu_stok_' + location.hostname.split('.')[0];
+  const ver = await muSurum();
+  let rows = null;
+  try{ const raw = localStorage.getItem(ck); if (raw){ const o = JSON.parse(raw); if (o.v===ver) rows = o.d; } }catch(e){}
+  if (!rows){
+    rows = [];
+    try{
+      for (let s=0;s<80000;s+=1000){
+        const { data, error } = await db.from('urun_ozet').select('barkod,ad,stok').gt('stok',0).range(s,s+999);
+        if (error) break; rows.push(...data); if (!data || data.length<1000) break;
       }
-      if (!data || data.length<1000) break;
-    }
-  }catch(e){}
+    }catch(e){}
+    try{ localStorage.setItem(ck, JSON.stringify({v:ver, d:rows})); }catch(e){}
+  }
+  const bar = new Map(), ad = new Map(), pre = new Map();
+  for (const r of rows){
+    const st = Number(r.stok)||0; if (st<=0) continue;
+    const b = barNorm(r.barkod); if (b && !bar.has(b)) bar.set(b,{ad:r.ad,stok:st});
+    const k = adKey(r.ad); if (k){ if(!ad.has(k)) ad.set(k,{ad:r.ad,stok:st}); const p=k.slice(0,18); if(p.length>=12 && !pre.has(p)) pre.set(p,{ad:r.ad,stok:st}); }
+  }
   STOK = {bar, ad, pre}; return STOK;
 }
 function stokBak(adStr, barkod){            // -> {stok, kaynak:'barkod'|'isim'} | null
