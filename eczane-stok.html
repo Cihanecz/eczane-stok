@@ -646,7 +646,7 @@ let hareketZaman = Date.now();
 setInterval(()=>{
   if(!ACIK) return;
   let z = 0; try{ z = Number(sessionStorage.getItem(ANAHTAR("tutarAcik"))||0); }catch(e){ z = hareketZaman+KILIT_SURE; }
-  if(z < Date.now()){ kilitle(); yonlendir(); }
+  if(z < Date.now()){ kilitle(); if(document.body.dataset.ekran!=="siparis") yonlendir(); }   // sipariş ekranında gizlenecek tutar yok; açık form silinmesin
 }, 30000);
 
 async function ozet(tuz, pin){
@@ -1261,7 +1261,7 @@ let araZaman, aramaNo = 0;
 $("#ara").addEventListener("input", e => {
   clearTimeout(araZaman);
   const q = e.target.value;
-  araZaman = setTimeout(()=>{ if(araMetni(q).length>=2) location.hash = "ara/"+encodeURIComponent(q); else if(!q) location.hash=""; }, HL ? 40 : 300);
+  araZaman = setTimeout(()=>{ if(araMetni(q).length>=2) location.hash = "ara/"+encodeURIComponent(q); else if(!q && document.activeElement===$("#ara")) location.hash=""; }, HL ? 40 : 300);
 });
 $("#ara").addEventListener("keydown", e => { if(e.key==="Enter"){ clearTimeout(araZaman); const q=e.target.value; if(araMetni(q).length>=2) { location.hash = "ara/"+encodeURIComponent(q); yonlendir(); } } });
 
@@ -2415,7 +2415,7 @@ function sOdemeBagla(){
 function sOdemeOku(){ const t=Math.round((Number(($("#sTop")||{}).value)||0)*100)/100; const chk=$("#sOdendi");
   let od = chk&&chk.checked ? t : (Number(($("#sOde")||{}).value)||0); od=Math.round(od*100)/100; return { toplam:t, odenen:Math.min(od, t||od) }; }
 const SODEME_HTML = `<div class="alan" style="margin-top:10px"><span>Ödeme (hastanın ödeyeceği)</span>
-    <label class="hkucuk" style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:4px 0"><input type="checkbox" id="sOdendi"> Tamamı ödendi</label>
+    <label class="hkucuk" style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:4px 0"><input type="checkbox" id="sOdendi" style="width:auto;margin:0"> Tamamı ödendi</label>
     <div style="display:flex;gap:8px"><input id="sTop" type="number" min="0" step="0.01" placeholder="Toplam TL" style="flex:1;padding:8px;border:1px solid var(--cizgi);border-radius:8px;background:var(--yuzey);color:var(--murekkep)">
       <input id="sOde" type="number" min="0" step="0.01" placeholder="Ödenen TL" style="flex:1;padding:8px;border:1px solid var(--cizgi);border-radius:8px;background:var(--yuzey);color:var(--murekkep)"></div>
     <div class="hkucuk" id="sKalanG" style="margin-top:4px"></div></div>`;
@@ -2424,10 +2424,32 @@ function sTelAnahtar(tc,ad){ return (String(tc||"").trim() || ("ad:"+String(ad||
 function sTelBul(tc,ad){ const k=sTelAnahtar(tc,ad); return (S.tel&&S.tel[k]) || ""; }
 async function sTelHatirla(tc,ad,tel){ const t=telNo(tel); const k=sTelAnahtar(tc,ad); if(!k) return; if(t){ S.tel[k]=tel; } await sTelDepoKaydet(); }
 function sTelDepoKaydet(){ return arkadaKaydet(O_TEL); }
-function sTelUnutBagla(tc,ad){ const b=$("#sTelUnut"); if(!b) return; b.addEventListener("click", async ()=>{ delete S.tel[sTelAnahtar(tc,ad)]; await sTelDepoKaydet(); const t=$("#sTel"); if(t) t.value=""; b.remove(); }); }
+function sTelUnutBagla(tc,ad){ const b=$("#sTelUnut"); if(!b) return; b.addEventListener("click", async ()=>{ delete S.tel[sTelAnahtar(tc,ad)]; await sTelDepoKaydet(); sTelKoy(""); b.remove(); }); }
 function sSuz(list){ const q=(S.ara||"").trim().toLocaleLowerCase("tr"); if(!q) return list; return list.filter(o=>(((o.ad||"")+" "+(o.rec||"")).toLocaleLowerCase("tr")).includes(q)); }
 // ---- Elden siparişte otomatik tamamlama ----
 // tüm hasta kartları (rx-kart feed -> hasta_kart, şifreli); bir kez yüklenip önbelleğe alınır
+/* Telefon alanı: ülke kodu + numara. Dil seçilince o ülkenin kodu gelir; numara 05xx ise kendiliğinden Türkiye olur. */
+const S_KOD = [["90","Türkiye"],["44","İngiltere"],["49","Almanya"],["7","Rusya"],["966","S. Arabistan"],["98","İran"],["380","Ukrayna"],["33","Fransa"],["34","İspanya"],["351","Portekiz"],
+  ["963","Suriye"],["964","Irak"],["962","Ürdün"],["961","Lübnan"],["971","BAE"],["965","Kuveyt"],["974","Katar"],["20","Mısır"],["218","Libya"],["213","Cezayir"],["212","Fas"],["216","Tunus"],["994","Azerbaycan"],["995","Gürcistan"],["993","Türkmenistan"],["998","Özbekistan"],["996","Kırgızistan"],["93","Afganistan"],["92","Pakistan"],["359","Bulgaristan"],["40","Romanya"],["30","Yunanistan"],["31","Hollanda"],["32","Belçika"],["43","Avusturya"],["41","İsviçre"],["39","İtalya"],["46","İsveç"],["1","ABD / Kanada"],["55","Brezilya"]];
+const S_MIL_KOD = { TR:"90", EN:"44", DE:"49", RU:"7", AR:"966", FA:"98", UK:"380", FR:"33", ES:"34", PT:"351" };
+function sTelAlani(){ return `<div class="alan" style="max-width:520px"><span>Telefon (WhatsApp)</span><div style="display:flex;gap:6px"><select id="sKod" aria-label="Ülke kodu" style="flex:0 0 auto;width:150px;padding:8px;border:1px solid var(--cizgi);border-radius:10px;background:var(--yuzey);color:var(--murekkep);font:inherit">${S_KOD.map(k=>`<option value="${k[0]}">+${k[0]} ${k[1]}</option>`).join("")}</select><input id="sTel" type="tel" autocomplete="off" aria-label="Telefon numarası" style="flex:1;min-width:0"></div><small id="sTelNot" style="display:block;min-height:18px;font-size:13px;color:var(--soluk)"></small></div>`; }
+function sTelKoy(t){   // kayıtlı numarayı kod + numara olarak yerleştir
+  const i=$("#sTel"), k=$("#sKod"); if(!i||!k) return; t=String(t||"").trim(); const n=telNo(t);
+  if(n && !/^905/.test(n)){ const e=S_KOD.filter(x=>n.startsWith(x[0])).sort((a,b)=>b[0].length-a[0].length)[0]; if(e){ k.value=e[0]; i.value=n.slice(e[0].length); } else i.value="+"+n; } else { i.value=t; if(t) k.value="90"; }
+  sTelNot(); }
+function sTelAl(){   // kaydedilecek numara
+  const ham=$("#sTel").value.trim(), kod=$("#sKod").value; let d=ham.replace(/\D/g,""); if(!d) return ""; if(/^(\+|00)/.test(ham) || kod==="90") return ham;
+  if(d.startsWith(kod) && d.length>=kod.length+8) return "+"+d;                       // kod numaranın içinde de yazılmış
+  if(kod==="7" && d.length===11 && d[0]==="8") d=d.slice(1); else if(kod!=="39") d=d.replace(/^0+/,"");
+  return "+"+kod+d; }
+function sTelNot(){ const e=$("#sTelNot"); if(!e) return; const h=$("#sTel").value.trim(), n=h?telNo(sTelAl()):""; $("#sTel").placeholder = $("#sKod").value==="90" ? "05xx xxx xx xx" : "numara (kodsuz)";
+  e.textContent = !h ? "" : n ? "WhatsApp: "+telYaz(n) : "Numara eksik ya da hatalı görünüyor"; e.style.color = h && !n ? "var(--kirmizi)" : "var(--soluk)"; }
+function sTelBagla(ilk){
+  sTelKoy(ilk);
+  $("#sTel").addEventListener("input", ()=>{ if(/^05\d{9}$/.test($("#sTel").value.replace(/\D/g,"")) && !/^\s*\+/.test($("#sTel").value)) $("#sKod").value="90"; sTelNot(); });
+  $("#sKod").addEventListener("change", sTelNot);
+  document.querySelectorAll("#sMilCip [data-mv]").forEach(b=>b.addEventListener("click", ()=>{ const h=$("#sTel").value.trim(); if(h && ($("#sKod").value==="90" ? /^905/.test(telNo(h)) : telNo(sTelAl()))) return;   // geçerli numara yazılıysa kodu değiştirme
+    $("#sKod").value = S_MIL_KOD[b.dataset.mv]||"90"; sTelNot(); })); }
 async function sHastaYukle(){
   if(S.hastaIdx!==null) return S.hastaIdx;
   S.hastaIdx = [];
@@ -2439,8 +2461,7 @@ async function sIlacAra(term){
   const t = araMetni(term); if(!t || t.length<2) return [];
   const sorgu = /^\d{4,}$/.test(t) ? db.from("urun_ozet").select("barkod,ad,stok,adet_90,psf").like("barkod",`%${t}%`)
                                    : db.from("urun_ozet").select("barkod,ad,stok,adet_90,psf").ilike("ara",`%${t.split(/\s+/).join("%")}%`);
-  const yerel = hlAra(t, 8);
-  if(yerel && yerel.length){ try { const { data, error } = await db.from("urun_ozet").select("barkod,ad,stok,adet_90,psf").in("barkod", yerel.map(r=>r.barkod)); if(!error && data && data.length) return data.sort(stokSira); } catch(e){} }
+  const yerel = hlAra(t, 8); if(yerel && yerel.length) return yerel;   // cihazdaki liste: beklemeden
   try { const { data } = await sorgu.order("stok",{ascending:false}).limit(8); return data||[]; } catch(e){ return []; }
 }
 // bir ilacın satış/stok/para + MF özeti (elden ve ürün ekleme ekranlarında gösterilir)
@@ -2454,15 +2475,15 @@ async function sIlacAciklama(bar){
 }
 // input + hemen altındaki kutu. getir(deger)->[{_html,...}]; sec(secili) çağrılır.
 function sOneriKutu(input, kutu, getir, sec){
-  let zaman=null;
+  let zaman=null, no=0;
   function kapat(){ kutu.innerHTML=""; kutu.style.display="none"; }
   function ac(liste){ if(!liste || !liste.length){ kapat(); return; }
     kutu.innerHTML = liste.map((x,i)=>`<button type="button" class="sOne" data-i="${i}" style="display:block;width:100%;text-align:left;padding:9px 10px;border:none;border-bottom:1px solid var(--cizgi);background:var(--yuzey);color:var(--murekkep);cursor:pointer;font-size:14px">${x._html}</button>`).join("");
     kutu.style.display="block";
     kutu.querySelectorAll(".sOne").forEach(b=>b.addEventListener("mousedown", e=>{ e.preventDefault(); sec(liste[+b.dataset.i]); kapat(); }));
   }
-  input.addEventListener("input", ()=>{ clearTimeout(zaman); const v=input.value; zaman=setTimeout(async ()=>{ try{ ac(await getir(v)); }catch(e){ kapat(); } }, 180); });
-  input.addEventListener("blur", ()=>setTimeout(kapat, 180));
+  input.addEventListener("input", ()=>{ clearTimeout(zaman); const v=input.value, n=++no; zaman=setTimeout(async ()=>{ try{ const l=await getir(v); if(n===no) ac(l); }catch(e){ if(n===no) kapat(); } }, HL ? 30 : 180); });
+  input.addEventListener("blur", ()=>{ no++; clearTimeout(zaman); setTimeout(()=>{ if(document.activeElement!==input) kapat(); }, 180); });
 }
 const SONE_STIL = "display:none;width:100%;box-sizing:border-box;border:1px solid var(--cizgi);border-radius:10px;max-height:240px;overflow:auto;margin:-6px 0 8px;box-shadow:0 6px 18px rgba(0,0,0,.08)";
 let S_SES_SON = 0;
@@ -2485,6 +2506,8 @@ async function sOkuIc(){   // yalnız okur; ekrana dokunmaz
   if(H.anahtar){ S.yuklu = true; S.t = t0; }
   return {};
 }
+// form açıkken / listede yazı yazılırken arka plandaki yenileme ekrana dokunmaz
+function sListeBosta(){ const ic=$("#icerik"), a=document.activeElement; return location.hash.replace(/^#/,"")==="siparis" && !!$("#sYenile") && !(a && ic.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)); }
 async function siparisSayfasi(){
   $("#siparisDugme").classList.add("aktif");
   const yon = YON, hazir = !!(S.yuklu && H.anahtar);
@@ -2536,7 +2559,8 @@ function sYoklamaBaslat(){
       const al = await yokOku("alim_son");
       if(al){ try{ const a=JSON.parse(al.deger); if(a.zaman && a.zaman!==(S.alimSon&&S.alimSon.zaman)){ S.alimSon=a; if(!S.alimSon.ilac)S.alimSon.ilac={}; if(await sAlimKontrol()){ degisti=true; sesCal=true; } } al.isle(); }catch(e){} }
       try{ if(S.kayit.some(o=>o.durum==="verildi")){ const sl=await sepetListe(); let dd=false; for(const it of sl){ if(it.sip && it.durum==="sepette"){ const oo=sBul(it.sip); if(oo && oo.durum==="verildi"){ oo.durum="depoda"; oo.sira=oo.sira||{}; oo.sira.depoda=new Date().toISOString(); dd=true; } } } if(dd){ await sKaydet(); degisti=true; } } }catch(e){}
-      if(degisti){ if(sesCal && S.ayar.ses) sSesCal(); sCiz(); }
+      if(degisti){ if(sesCal && S.ayar.ses) sSesCal(); S.cizBekliyor=true; }
+      if(S.cizBekliyor && sListeBosta()){ SESSIZ_CIZ=true; sCiz(); }   // form açıksa listeye dönünce çizilir
     }catch(e){}
   }, 2000);
 }
@@ -2558,6 +2582,7 @@ function sAdayAcik(){
 }
 function sBannerStil(){ if(document.getElementById("sYanipStil")) return; const st=document.createElement("style"); st.id="sYanipStil"; st.textContent="@keyframes sYanip{0%,100%{background:#C0552E}50%{background:#7d2a10}} .sGeldiBanner{animation:sYanip 1s infinite;color:#fff;padding:14px 16px;border-radius:12px;font-weight:700;cursor:pointer;margin:10px 0 4px;box-shadow:0 2px 12px rgba(192,85,46,.45);font-size:15px}"; document.head.appendChild(st); }
 function sCiz(){
+  S.cizBekliyor=false;
   const acikAll = S.kayit.filter(o=>o.durum!=="teslim");
   const adayAll = sAdayAcik();
   const dbEksikAll = sEksikDbAcik();
@@ -2683,21 +2708,21 @@ async function sOlusturFormDb(rec){
   const milCip = S_MILLET.map(m=>`<button type="button" class="hcip ${m[0]==="TR"?"secili":""}" data-mv="${m[0]}">${bayrak(m[1])} ${m[2]}</button>`).join("");
   $("#icerik").innerHTML = `<button class="geri" type="button" onclick="sCiz()">‹ Geri</button>
     <div class="liste-ust"><div><h1>Sipariş oluştur</h1><p>${kacis(r.ad||"")} · ${kacis(r.rec)} · <span class="hkucuk">işaretli ilaçlar sipariş edilir (stoksuzlar ön-işaretli)</span></p></div></div>
-    <div class="hkart"><div class="ilaclar">${satir}</div>
+    <div class="hkart" style="display:block"><div class="ilaclar">${satir}</div>
       <div class="alan" style="margin-top:12px"><span>Milliyet (mesaj dili)</span><div class="hcipler" id="sMilCip">${milCip}</div></div><input type="hidden" id="sMil" value="TR">
-      <label class="alan"><span>Telefon (WhatsApp)</span><input id="sTel" type="tel" value="${kacis(r.tel||sTelBul(r.tc,r.ad)||"")}" placeholder="05xx… ya da +49…"></label>
+      ${sTelAlani()}
       ${sTelBul(r.tc,r.ad)?`<button class="hcip" id="sTelUnut" type="button" style="margin:2px 0 4px;color:#C0552E">🗑️ Kayıtlı numarayı unut</button>`:""}
       ${SODEME_HTML}
       <button class="ana-dugme" id="sOnayla" type="button" style="margin-top:12px">Siparişi oluştur</button></div>`;
   document.querySelectorAll("#sMilCip [data-mv]").forEach(b=>b.addEventListener("click", ()=>{ $("#sMil").value=b.dataset.mv; document.querySelectorAll("#sMilCip .hcip").forEach(x=>x.classList.remove("secili")); b.classList.add("secili"); }));
   if(r.tutar>0 && $("#sTop")) $("#sTop").value=r.tutar;   // Hasta Tutari otomatik on-dolum (duzenlenebilir)
   sOdemeBagla();
-  sTelUnutBagla(r.tc,r.ad);
+  sTelBagla(r.tel||sTelBul(r.tc,r.ad)); sTelUnutBagla(r.tc,r.ad);
   $("#sOnayla").addEventListener("click", async ()=>{
     const ad = [];
     document.querySelectorAll("[data-sc]").forEach(chk=>{ if(!chk.checked) return; const i=+chk.dataset.sc; const inp=document.querySelector(`[data-si="${i}"]`); const n=Math.max(1,parseInt(inp&&inp.value)||1); const x=r.ilac[i]; const u=oz[x.bar]||{}; const not=[(u.adet_90!=null?"90g "+u.adet_90:""),(u.stok!=null?"stok "+u.stok:"")].filter(Boolean).join(" · "); ad.push({ad:x.ad,bar:x.bar,adet:n,not}); });
     if(!ad.length) return alert("En az bir ilaç seçin.");
-    const tel=$("#sTel").value.trim();
+    const tel=sTelAl();
     const o = { id:"s"+Date.now().toString(36), kaynak:"sgk", rec:r.rec, prot:r.erec||"", ad:r.ad, tc:r.tc, tel, mil:$("#sMil").value, ilac:ad, odeme:sOdemeOku(), durum:"verildi", tarih:new Date().toISOString(), sira:{verildi:new Date().toISOString()} };
     S.kayit.push(o);
     await sKaydet(); await sTelHatirla(r.tc, r.ad, tel);
@@ -2873,19 +2898,19 @@ async function sOlusturForm(rec){
   const milCip = S_MILLET.map(m=>`<button type="button" class="hcip ${m[0]==="TR"?"secili":""}" data-mv="${m[0]}">${bayrak(m[1])} ${m[2]}</button>`).join("");
   $("#icerik").innerHTML = `<button class="geri" type="button" onclick="sCiz()">‹ Geri</button>
     <div class="liste-ust"><div><h1>Sipariş oluştur</h1><p>${kacis(r.ad||"")} · ${kacis(r.rec)}</p></div></div>
-    <div class="hkart"><div class="ilaclar">${satir}</div>
+    <div class="hkart" style="display:block"><div class="ilaclar">${satir}</div>
       <div class="alan" style="margin-top:12px"><span>Milliyet (mesaj dili)</span><div class="hcipler" id="sMilCip">${milCip}</div></div><input type="hidden" id="sMil" value="TR">
-      <label class="alan"><span>Telefon (WhatsApp)</span><input id="sTel" type="tel" value="${kacis(r.tel||sTelBul(r.tc,r.ad)||"")}" placeholder="05xx… ya da +49…"></label>
+      ${sTelAlani()}
       ${sTelBul(r.tc,r.ad)?`<button class="hcip" id="sTelUnut" type="button" style="margin:2px 0 4px;color:#C0552E">🗑️ Kayıtlı numarayı unut</button>`:""}
       ${SODEME_HTML}
       <button class="ana-dugme" id="sOnayla" type="button" style="margin-top:12px">Siparişi oluştur</button></div>`;
   document.querySelectorAll("#sMilCip [data-mv]").forEach(b=>b.addEventListener("click", ()=>{ $("#sMil").value=b.dataset.mv; document.querySelectorAll("#sMilCip .hcip").forEach(x=>x.classList.remove("secili")); b.classList.add("secili"); }));
   sOdemeBagla();
-  sTelUnutBagla(r.tc,r.ad);
+  sTelBagla(r.tel||sTelBul(r.tc,r.ad)); sTelUnutBagla(r.tc,r.ad);
   $("#sOnayla").addEventListener("click", async ()=>{
     const ad = [];
     document.querySelectorAll("[data-si]").forEach(inp=>{ const i=+inp.dataset.si; const n=Math.max(1,parseInt(inp.value)||1); const x=r.ilac[i]; const u=oz[x.bar]||{}; const not=[(u.adet_90!=null?"90g "+u.adet_90:""),(u.stok!=null?"stok "+u.stok:"")].filter(Boolean).join(" · "); ad.push({ad:x.ad,bar:x.bar,adet:n,not}); });
-    const tel=$("#sTel").value.trim();
+    const tel=sTelAl();
     const o = { id:"s"+Date.now().toString(36), kaynak:"sgk", rec:r.rec, prot:r.prot, ad:r.ad, tc:r.tc, tel, mil:$("#sMil").value, ilac:ad, odeme:sOdemeOku(), durum:"verildi", tarih:new Date().toISOString(), sira:{verildi:new Date().toISOString()} };
     S.kayit.push(o);
     S.aday.liste = (S.aday.liste||[]).filter(x=>x.rec!==r.rec);   // oluşturuldu → aday listesinden çıkar
@@ -2970,19 +2995,19 @@ function sEldenForm(){
       <div data-eacik="${i}" class="hkucuk" style="margin:2px 0 0;color:var(--soluk)"></div></div>`;
   $("#icerik").innerHTML = `<button class="geri" type="button" onclick="sCiz()">‹ Geri</button>
     <div class="liste-ust"><div><h1>➕ Elden sipariş</h1><p>Reçete dışı — hasta elden ilaç istedi</p></div></div>
-    <div class="hkart">
+    <div class="hkart" style="display:block">
       <label class="alan"><span>Hasta adı <span class="hkucuk">(Rx'te kayıtlıysa yazarken çıkar)</span></span><input id="eAd" autocomplete="off" placeholder="Ad Soyad"></label>
       <div id="eAdOne" style="${SONE_STIL}"></div>
-      <label class="alan" style="margin-top:8px"><span>Telefon (WhatsApp)</span><input id="sTel" type="tel" placeholder="05xx… ya da +49…"></label>
       <div class="alan" style="margin-top:10px"><span>Milliyet (mesaj dili)</span><div class="hcipler" id="sMilCip">${milCip}</div></div><input type="hidden" id="sMil" value="TR">
+      <div style="margin-top:10px">${sTelAlani()}</div>
       <div class="alan" style="margin-top:10px"><span>İlaçlar <span class="hkucuk">· fiyat seçince otomatik gelir, değiştirebilirsin</span></span><div id="eIlac">${satir(0)}</div><button class="hcip" id="eEkle" type="button" style="margin-top:6px">+ İlaç ekle</button></div>
       ${SODEME_HTML}
       <button class="ana-dugme" id="sOnayla" type="button" style="margin-top:12px">Siparişi oluştur</button></div>`;
   document.querySelectorAll("#sMilCip [data-mv]").forEach(b=>b.addEventListener("click", ()=>{ $("#sMil").value=b.dataset.mv; document.querySelectorAll("#sMilCip .hcip").forEach(x=>x.classList.remove("secili")); b.classList.add("secili"); }));
-  sHastaYukle();
+  sTelBagla(""); sHastaYukle();
   sOneriKutu($("#eAd"), $("#eAdOne"),
     async v=> sHastaAra(v).map(h=>({...h, _html:`${kacis(h.ad)}${h.tel?` <span style="color:var(--soluk)">· ${kacis(h.tel)}</span>`:""}`})),
-    h=>{ $("#eAd").value=h.ad; eTc=h.tc||""; if(h.tel && !$("#sTel").value.trim()) $("#sTel").value=h.tel; });
+    h=>{ $("#eAd").value=h.ad; eTc=h.tc||""; if(h.tel && !$("#sTel").value.trim()) sTelKoy(h.tel); });
   function eldenTotal(){
     let t=0; document.querySelectorAll("#eIlac [data-er]").forEach(row=>{ const inp=row.querySelector("[data-en]"); if(!inp.value.trim()) return; const n=Math.max(1,parseInt(row.querySelector("[data-ea]").value)||1); const f=Number(row.querySelector("[data-ef]").value)||0; t+=f*n; });
     t=Math.round(t*100)/100; const st=$("#sTop"); if(st && !topElle){ st.value=t||""; st.dispatchEvent(new Event("input")); }
@@ -3003,7 +3028,7 @@ function sEldenForm(){
     const adSoyad = $("#eAd").value.trim(); if(!adSoyad) return alert("Hasta adı gerekli.");
     const ad=[]; document.querySelectorAll("#eIlac [data-en]").forEach(inp=>{ const nm=inp.value.trim(); if(!nm) return; const row=inp.closest("[data-er]"); const n=Math.max(1,parseInt(row.querySelector("[data-ea]").value)||1); const f=Number(row.querySelector("[data-ef]").value)||0; const it={ad:nm,adet:n,elden:true}; if(inp.dataset.eb) it.bar=inp.dataset.eb; if(inp.dataset.enot) it.not=inp.dataset.enot; if(f>0) it.fiyat=Math.round(f*100)/100; ad.push(it); });
     if(!ad.length) return alert("En az bir ilaç yaz.");
-    const tel=$("#sTel").value.trim();
+    const tel=sTelAl();
     const o={ id:"s"+Date.now().toString(36), kaynak:"elden", rec:"ELDEN", prot:"", ad:adSoyad, tc:eTc, tel, mil:$("#sMil").value, ilac:ad, odeme:sOdemeOku(), durum:"verildi", tarih:new Date().toISOString(), sira:{verildi:new Date().toISOString()} };
     S.kayit.push(o); await sKaydet(); await sTelHatirla(eTc, adSoyad, tel);
     S.gorunum="aktif"; siparisSayfasi();
