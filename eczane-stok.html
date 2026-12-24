@@ -251,7 +251,8 @@ button.lj{cursor:pointer} button.lj:hover{background:var(--hover)}
 .satir:hover{background:var(--hover)}
 .satir.bas{cursor:default;font-size:13px;color:var(--soluk);background:var(--yuzey2)}
 .satir .s{text-align:right;white-space:nowrap}
-.satir.dort{grid-template-columns:1fr repeat(4,minmax(84px,auto))}
+.satir.dort{grid-template-columns:1fr repeat(3,84px) 190px 84px}
+.al-alt{display:block;font-size:12px;font-weight:400;color:var(--soluk);overflow:hidden;text-overflow:ellipsis}
 .mevsim{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:3px;min-height:18px;font-size:12.5px;font-weight:400;color:var(--soluk)}
 .mevsim b{color:var(--murekkep);font-weight:600}
 .satir .ad{font-weight:500;overflow:hidden;text-overflow:ellipsis}
@@ -267,6 +268,8 @@ button.lj{cursor:pointer} button.lj:hover{background:var(--hover)}
 .bilgi span{display:block;font-size:13px;color:var(--soluk)}
 .bilgi b{display:block;font-size:20px;font-weight:600;margin-top:2px}
 .bilgi small{color:var(--soluk);font-size:13px}
+.bilgi.genis{grid-column:span 2}
+.kart-mevsim{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:2px 0 4px}
 .kutu-blok{background:var(--yuzey);border:1px solid var(--cizgi);border-radius:18px;padding:18px;margin-bottom:18px;box-shadow:var(--golge)}
 .alt-not{color:var(--soluk);font-size:14px;margin-top:6px}
 
@@ -1264,34 +1267,55 @@ $("#ara").addEventListener("keydown", e => { if(e.key==="Enter"){ clearTimeout(a
 
 /* Aramada mevsim satışı: son 12 ayın aylık satışından. Yalnız ekranda görünen satırlar için okunur, gün boyu cihazda saklanır. */
 const MEVSIM = [["🌸","İlkbahar",[2,3,4]],["☀️","Yaz",[5,6,7]],["🍂","Sonbahar",[8,9,10]],["❄️","Kış",[11,0,1]]];
+const mevsimTopla = aylar => { const t=[0,0,0,0]; for(const a of aylar){ const ay=new Date(a.ay).getMonth(); t[MEVSIM.findIndex(m=>m[2].includes(ay))] += Number(a.adet)||0; } return t; };
 let MV=null, mvSira=[], mvCalisan=0, mvGoz=null, mvT;
 async function mvYukle(){ const g=gunSonra(0); if(MV && MV.g===g) return; const o=await idbOku("mevsim"); if(!(MV && MV.g===g)) MV = o && o.g===g ? o : { g, d:{} }; }
 const mvHtml = b => { const v=MV && MV.d[b]; return v ? MEVSIM.map(([s,ad],i)=>`<span title="${ad}, son 12 ay">${s} ${ad} <b>${sayi(v[i])}</b></span>`).join("") : "&nbsp;"; };
+/* Aramada son alış fiyatı (KDV dahil, bir kutu): son faturanın toplamı / (adet + MF). Yalnız bellekte durur. */
+let AL=new Map(), AL_S=null;
+const TL2 = new Intl.NumberFormat("tr-TR",{style:"currency",currency:"TRY",minimumFractionDigits:2,maximumFractionDigits:2});
+const alVar = b => AL_S===_SURUM && AL.has(b);
+function alHtml(b){ if(!alVar(b)) return "…"; const a=AL.get(b); if(!a) return "—";
+  return `${TL2.format(a.f)}<small class="al-alt" title="${kacis(a.depo||"")} · fatura toplamı ${TL2.format(a.top)} (KDV dahil)">${sayi(a.adet)}${a.mf?"+"+sayi(a.mf):""} adet · ${tarih(a.t)}${a.depo?"<br>"+kacis(adKisalt(a.depo)):""}</small>`; }
+function alKart(b){   // ürün kartındaki kutu
+  const a = alVar(b) ? AL.get(b) : undefined;
+  return `<span>Son alış fiyatı (KDV dahil)</span><b>${a?TL2.format(a.f):a===null?"—":"…"}</b><small>${a?`${sayi(a.adet)}${a.mf?"+"+sayi(a.mf):""} adet · ${tarih(a.t)}${a.depo?" · "+kacis(adKisalt(a.depo)):""}`:a===null?"alış kaydı yok":"&nbsp;"}</small>`; }
+async function alOku(b){
+  if(AL_S!==_SURUM){ AL=new Map(); AL_S=_SURUM; } if(AL.has(b)) return;
+  const { data, error } = await db.from("alis").select("fat_tarih,fat_no,depo,adet,mf,top_brut").eq("barkod",b).order("fat_tarih",{ascending:false}).limit(20); if(error) throw error;
+  const p = (data||[]).find(r=>Number(r.adet)>0 && Number(r.top_brut)>0); if(!p){ AL.set(b,null); return; }
+  const g = data.filter(r=>r.fat_tarih===p.fat_tarih && r.fat_no===p.fat_no && r.depo===p.depo && Number(r.adet)>=0 && Number(r.top_brut)>=0);   // aynı faturadaki satırlar birlikte
+  const top=g.reduce((t,r)=>t+Number(r.top_brut),0), adet=g.reduce((t,r)=>t+Number(r.adet),0), mf=g.reduce((t,r)=>t+(Number(r.mf)||0),0);
+  AL.set(b,{ f:top/(adet+mf), top, adet, mf, t:p.fat_tarih, depo:p.depo });
+}
 async function mvIsle(){
   while(mvCalisan<4 && mvSira.length){ const el=mvSira.shift(), b=el.dataset.mv; if(!el.isConnected) continue; mvCalisan++;
+    const alEl=el.closest("[data-barkod]").querySelector("[data-al]");
+    const alis = alOku(b).then(()=>{ if(alEl.isConnected) alEl.innerHTML=alHtml(b); }).catch(()=>{ if(alEl.isConnected) alEl.textContent="—"; });
     (async()=>{ try{ if(!MV.d[b]){ const { data, error } = await db.rpc("urun_aylik",{ p_barkod:b }); if(error || !data) return;
-        const t=[0,0,0,0]; for(const a of data){ const ay=new Date(a.ay).getMonth(); t[MEVSIM.findIndex(m=>m[2].includes(ay))] += Number(a.adet)||0; }
-        MV.d[b]=t; clearTimeout(mvT); mvT=setTimeout(()=>idbYaz("mevsim",MV),800); }
-      if(el.isConnected) el.innerHTML=mvHtml(b); }catch(e){} finally{ mvCalisan--; mvIsle(); } })(); }
+        MV.d[b]=mevsimTopla(data); clearTimeout(mvT); mvT=setTimeout(()=>idbYaz("mevsim",MV),800); }
+      if(el.isConnected) el.innerHTML=mvHtml(b); }catch(e){} finally{ await alis; mvCalisan--; mvIsle(); } })(); }
 }
 async function mvDoldur(ic){
   await mvYukle(); if(mvGoz) mvGoz.disconnect(); mvSira=[];
   mvGoz = new IntersectionObserver(l=>{ for(const x of l) if(x.isIntersecting){ mvGoz.unobserve(x.target); const el=x.target.querySelector("[data-mv]"); if(el) mvSira.push(el); } mvIsle(); }, { rootMargin:"150px" });
-  ic.querySelectorAll("[data-mv]").forEach(el=>{ if(MV.d[el.dataset.mv]) el.innerHTML=mvHtml(el.dataset.mv); else mvGoz.observe(el.closest("[data-barkod]")); });
+  ic.querySelectorAll("[data-mv]").forEach(el=>{ const b=el.dataset.mv, st=el.closest("[data-barkod]");
+    if(MV.d[b]) el.innerHTML=mvHtml(b); if(alVar(b)) st.querySelector("[data-al]").innerHTML=alHtml(b);
+    if(!MV.d[b] || !alVar(b)) mvGoz.observe(st); });
 }
 function aramaCiz(q, data, bekle, ek){
   const yeni = `
     <div class="liste-ust"><div><h1>“${kacis(q)}”</h1><p>${data.length} ürün bulundu${data.length===60?" (ilk 60)":""}.</p></div></div>
     <button class="da-dugme" type="button" id="daAra">🏷️ Depolarda ara: “${kacis(q)}” <small>elinde olmayanlar dahil, bütün depolarda</small></button>
     <div class="tablo">
-      ${data.length ? `<div class="satir bas dort"><span>Ürün</span><span class="s ek">Stok</span><span class="s ek">3 aylık satış</span><span class="s ek">Aylık satış</span><span class="s">PSF</span></div>`
-        + data.map(r=>`<button class="satir dort" type="button" data-barkod="${kacis(r.barkod)}"><span class="ad">${urunHucre(r)}<span class="mevsim" data-mv="${kacis(r.barkod)}">&nbsp;</span></span><span class="s ek">${sayi(r.stok)}</span><span class="s ek">${sayi(r.adet_90)}</span><span class="s ek">${sayi(r.adet_90/3)}</span><span class="s">${tl(r.psf)}</span></button>`).join("")
+      ${data.length ? `<div class="satir bas dort"><span>Ürün</span><span class="s ek">Stok</span><span class="s ek">3 aylık satış</span><span class="s ek">Aylık satış</span><span class="s ek">Alış (KDV dahil)</span><span class="s">PSF</span></div>`
+        + data.map(r=>`<button class="satir dort" type="button" data-barkod="${kacis(r.barkod)}"><span class="ad">${urunHucre(r)}<span class="mevsim" data-mv="${kacis(r.barkod)}">&nbsp;</span></span><span class="s ek">${sayi(r.stok)}</span><span class="s ek">${sayi(r.adet_90)}</span><span class="s ek">${sayi(r.adet_90/3)}</span><span class="s ek" data-al="${kacis(r.barkod)}">…</span><span class="s">${tl(r.psf)}</span></button>`).join("")
         : `<div class="bos">${bekle ? "Aranıyor…" : "Bu adla ürün bulunamadı. Adın bir kısmını ya da barkodu yazmayı dene."}</div>`}
     </div>` + (ek||"");
   const ic = $("#icerik"); if(ic._ara===yeni && ic.querySelector("#daAra")){ if(!bekle) mvDoldur(ic); return; }   // aynıysa dokunma
   ic.innerHTML = yeni; ic._ara = yeni;
   ic.querySelectorAll("[data-barkod]").forEach(b=>b.onclick=()=>location.hash="urun/"+b.dataset.barkod);
-  if(bekle){ if(MV) ic.querySelectorAll("[data-mv]").forEach(el=>{ el.innerHTML=mvHtml(el.dataset.mv); }); } else mvDoldur(ic);   // yazarken yalnız eldekiler, yazma bitince eksikler
+  if(bekle){ if(MV) ic.querySelectorAll("[data-mv]").forEach(el=>{ el.innerHTML=mvHtml(el.dataset.mv); }); ic.querySelectorAll("[data-al]").forEach(el=>{ if(alVar(el.dataset.al)) el.innerHTML=alHtml(el.dataset.al); }); } else mvDoldur(ic);   // yazarken yalnız eldekiler, yazma bitince eksikler
   $("#daAra").onclick = ()=>location.hash = "depoara/"+encodeURIComponent(q);
 }
 async function aramaSonucu(q){
@@ -1344,6 +1368,7 @@ async function urunKarti(barkod){
   return urunCiz(barkod, d, yon);
 }
 async function urunCiz(barkod, [oz, kk, ay, gb], yon){
+  const para = tl, kilitli = () => false;   // ürün kartı tutar şifresine dahil değil: herkes her şeyi görür
   const geb = (gb && !gb.error && gb.data && gb.data.gebelik) ? gb.data.gebelik : "";
   const r = oz.data;
   if(!r){ $("#icerik").innerHTML = `<button class="geri" type="button" onclick="geriBolum()">‹ Geri</button><button class="da-dugme" type="button" onclick="location.hash='depoara/${kacis(barkod)}'">🏷️ Depolarda ara <small>bu barkod stok listende yok</small></button><div class="tablo"><div class="bos">Bu barkodla ürün bulunamadı.</div></div>`; return; }
@@ -1372,6 +1397,9 @@ async function urunCiz(barkod, [oz, kk, ay, gb], yon){
       <div class="bilgi"><span>Kutu başı kâr</span><b>${kutuKar!=null?para(kutuKar):"—"}</b><small>son 12 ay ortalaması</small></div>
       <div class="bilgi"><span>12 ayda kâr</span><b>${para(r.kar_365)}</b><small>${sayi(r.adet_365)} kutu${kilitli()?" satıldı":", "+tl(r.ciro_365)+" ciro"}</small></div>
       <div class="bilgi"><span>Son alış</span><b>${r.son_alis?tarih(r.son_alis):"—"}</b><small>${kilitli()?"&nbsp;":(kacis(r.son_depo||"")||"&nbsp;")}</small></div>
+      <div class="bilgi"><span>3 aylık satış</span><b>${sayi(r.adet_90||0)}</b><small>son 90 gün, kutu</small></div>
+      <div class="bilgi" id="kartAlis">${alKart(barkod)}</div>
+      <div class="bilgi genis"><span>Mevsimlere göre satış</span><div class="kart-mevsim">${(m=>MEVSIM.map(([s,ad],i)=>`<div><b>${m?sayi(m[i]):"—"}</b><small>${s} ${ad}</small></div>`).join(""))((ay.data||[]).length?mevsimTopla(ay.data):null)}</div><small>son 12 ay, kutu</small></div>
     </div>
 
     <div class="kutu-blok">
@@ -1394,6 +1422,7 @@ async function urunCiz(barkod, [oz, kk, ay, gb], yon){
       <h2 class="baslik" style="margin:0">Son 12 ayda satış</h2>
       <div class="grafik">${(ay.data||[]).map(a=>{ const d=new Date(a.ay); return `<div><em>${Number(a.adet)?sayi(a.adet):""}</em><span class="cubuk" style="height:${Math.round(Number(a.adet)/enYuksek*100)}%"></span><small>${AYLAR[d.getMonth()]}</small></div>`; }).join("")}</div>
     </div>`;
+  if(!alVar(barkod)){ const ak=$("#kartAlis"); alOku(barkod).then(()=>{ if(ak.isConnected) ak.innerHTML=alKart(barkod); }).catch(()=>{ if(ak.isConnected) ak.querySelector("b").textContent="okunamadı"; }); }
   const dp = await depoUrunSatiri(barkod); if(yon!==YON || $("#daUrun")) return;
   if(location.hash.includes(barkod)) $(".bilgiler").insertAdjacentHTML("afterend", `<button class="da-dugme" type="button" id="daUrun">🏷️ Depolarda şimdi ara <small>${dp?"güncel fiyat, stok ve MF":"bu ürün saatlik depo listesinde yok — depolarda ara"}</small></button>`);
   const dau = $("#daUrun"); if(dau) dau.onclick = ()=>location.hash = "depoara/"+barkod;
@@ -1480,11 +1509,11 @@ function mfOneri(u){
 }
 const MF_KARAR = { al:["✅","Al","var(--yesil)"], dikkat:["⚠️","Dikkat","var(--amber)"], alma:["⚠️","Dikkat","var(--amber)"], satmiyor:["⚠️","Dikkat","var(--amber)"] };
 const ayMetin = a => !isFinite(a) ? "—" : a < 1 ? `~${Math.max(1,Math.round(a*30))} günde` : `~${a.toLocaleString("tr-TR",{maximumFractionDigits:1})} ayda`;
-function mfSatir(h, u){
+function mfSatir(h, u, yaz=para){
   const [s, ad, renk] = MF_KARAR[h.karar];
-  const ek = h.karar==="dikkat" ? ` · vade gününde ~${sayi(Math.ceil(h.kalan))} kutu (${para(kdvli(h.rafta,u))}) rafta kalır`
+  const ek = h.karar==="dikkat" ? ` · vade gününde ~${sayi(Math.ceil(h.kalan))} kutu (${yaz(kdvli(h.rafta,u))}) rafta kalır`
     : h.karar==="alma" ? " · vadeyi çok aşar, para uzun süre rafta kalır" : h.karar==="satmiyor" ? " · son 3 ayda neredeyse hiç satmamış" : " · vadeden önce satılır, parası satıştan ödenir";
-  return `<span style="color:${renk};white-space:nowrap">${s} <b>${ad}</b></span> — ${DEPO_AD[h.k]} <b>${h.a}+${h.m}</b>: ${sayi(h.kutu)} kutu${h.karar!=="satmiyor"?`, stokla birlikte ${ayMetin(h.erime)} erir`:""} · kutu %${Math.round(h.indirim*100)} ucuz${h.kazanc>0?` · kazanç ~${para(kdvli(h.kazanc,u))}`:""}${ek}`;
+  return `<span style="color:${renk};white-space:nowrap">${s} <b>${ad}</b></span> — ${DEPO_AD[h.k]} <b>${h.a}+${h.m}</b>: ${sayi(h.kutu)} kutu${h.karar!=="satmiyor"?`, stokla birlikte ${ayMetin(h.erime)} erir`:""} · kutu %${Math.round(h.indirim*100)} ucuz${h.kazanc>0?` · kazanç ~${yaz(kdvli(h.kazanc,u))}`:""}${ek}`;
 }
 function depoMfMetin(d){ if(!d) return "—"; const m = (d.mf||[]).filter(o=>o.m>0); const u = [...new Set(m.map(o=>o.a+"+"+o.m))]; return u.length ? u.join(" ") : "MF yok"; }
 function depoHucre(d, enIyi, k, u){
@@ -1563,7 +1592,8 @@ async function depoRozet(){
   try { const v = await depoYukle(); const n = v ? v.u.filter(u=>{ const o = depoOncelik(u); return o && (o.gun < 15 || depoYeni(u)); }).length : 0;
     const r = $("#depoRozet"); r.textContent = n; r.title = "Çok sattığın, stoğu azalan ya da yeni MF çıkan ürün"; r.classList.toggle("gizli", !n); } catch(e){}
 }
-async function depoUrunSatiri(barkod){
+async function depoUrunSatiri(barkod){   // yalnız ürün kartında kullanılır; tutar şifresine dahil değil
+  const para = tl;
   try { const v = await depoYukle(); const u = v && v.u.find(x=>x.b===barkod); if(!u) return "";
     const en = depoEnIyi(u);
     const satirlar = ["as","sn","bek"].filter(k=>v.u.some(x=>x[k])).map(k=>{ const d=u[k];
@@ -1577,7 +1607,7 @@ async function depoUrunSatiri(barkod){
       <table class="miad-tablo"><thead><tr><th>Depo</th><th class="s">Depocu<br><small>KDV hariç</small></th><th>Kutu başı geliş <small>(KDV dahil)</small></th></tr></thead><tbody>${satirlar}</tbody></table>
       ${(()=>{ const h = mfOneri(u); if(!h) return "";
         return `<h3 style="margin:14px 0 4px;font-size:15px">MF hesabı <small style="font-weight:400;color:var(--soluk)">· vade ${VADE_AY} ay · stok ${sayi(u.st||0)} · ayda ~${sayi(h.en.aylik)} satıyor</small></h3>`
-          + h.hepsi.slice(0,6).map((x,i)=>`<div class="mf-h"${i===0&&x.karar==="al"?' style="background:var(--yesil-acik);border-radius:8px;padding:4px 8px"':""}>${i===0&&x.karar==="al"?"<b>Önerilen:</b> ":""}${mfSatir(x,u)}</div>`).join(""); })()}
+          + h.hepsi.slice(0,6).map((x,i)=>`<div class="mf-h"${i===0&&x.karar==="al"?' style="background:var(--yesil-acik);border-radius:8px;padding:4px 8px"':""}>${i===0&&x.karar==="al"?"<b>Önerilen:</b> ":""}${mfSatir(x,u,tl)}</div>`).join(""); })()}
       <p class="alt-not" style="margin-top:6px">KDV %${depoKdv(u)} ile hesaplandı. Depo ekranındaki iskonto ve vadeye göre küçük farklar olabilir.${SEPET_DEPOLAR.length?" 🛒 ile ürün o deponun sepetine eklenir.":""}</p>${await sepetGecmisi(barkod)}</div>`;
   } catch(e){ return ""; }
 }
