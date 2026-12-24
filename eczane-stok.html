@@ -37,12 +37,13 @@ html{color-scheme:light}
 .ac-eczaci:empty{display:none}
 .ac-alt{font-size:13px;opacity:.85;letter-spacing:3px;text-transform:uppercase}
 .acilis:not(.gizli){opacity:1}
-.ac-gir .ac-ic{animation:acIc .7s cubic-bezier(.2,.8,.2,1)}
-.ac-cik{animation:acFadeOut .5s ease forwards}
+.ac-gir .ac-ic{animation:acIc .3s cubic-bezier(.2,.8,.2,1)}
+.ac-cik{animation:acFadeOut .2s ease forwards}
 @keyframes acFadeIn{from{opacity:0}to{opacity:1}}
 @keyframes acFadeOut{to{opacity:0}}
 @keyframes acIc{0%{opacity:0;transform:translateY(16px) scale(.95)}100%{opacity:1;transform:none}}
-#icerik.gir{animation:icerikGir .22s ease}
+#icerik.gir{animation:icerikGir .1s ease}
+.tablo>.satir:not(.bas),.dl>.dl-s,.tablo>.nv-satir:not(.bas){content-visibility:auto;contain-intrinsic-size:auto 56px}
 @keyframes icerikGir{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
 .ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.3;transform:scale(0);animation:rip .5s ease-out;pointer-events:none}
 @keyframes rip{to{transform:scale(2.6);opacity:0}}
@@ -521,24 +522,69 @@ const ANAHTAR = k => k + "_" + new URL(SUPABASE_URL).hostname.split(".")[0];
    Büyük tablolar her açılışta tekrar indirilmesin. Veri yalnız toplayıcı
    yeni veri çekince değişir; önbellek bu "sürüm"e (son_toplama) bağlı,
    değişince kendiliğinden tazelenir. Bellek + localStorage. */
-let _SURUM=null, _SURUM_T=0;
-async function veriSurumu(){
-  if(_SURUM && Date.now()-_SURUM_T < 600000) return _SURUM;
-  try{ const { data } = await db.from("toplama_kaydi").select("zaman").eq("durum","tamam").order("zaman",{ascending:false}).limit(1);
-    _SURUM = (data && data[0] && data[0].zaman) || "0"; }
-  catch(e){ if(!_SURUM) _SURUM = "0"; }
-  _SURUM_T = Date.now(); return _SURUM;
+let _SURUM=null, _SURUM_T=0, _SURUM_U=null;
+function _surumOku(){
+  return _SURUM_U ||= (async()=>{
+    try{ const { data, error } = await db.from("toplama_kaydi").select("zaman").eq("durum","tamam").order("zaman",{ascending:false}).limit(1);
+      if(!error) _SURUM = (data && data[0] && data[0].zaman) || "0"; else if(!_SURUM) _SURUM = "0"; }
+    catch(e){ if(!_SURUM) _SURUM = "0"; }
+    _SURUM_T = Date.now(); _SURUM_U = null; return _SURUM;
+  })();
 }
-const _BELLEK = new Map();
+async function veriSurumu(){
+  if(_SURUM && _SURUM!=="0"){ if(Date.now()-_SURUM_T > 600000) _surumOku(); return _SURUM; }   // süresi dolduysa arkadan tazele, bekletme
+  return _surumOku();
+}
+// Tarayıcı deposu (IndexedDB): localStorage 5 MB ile sınırlı, büyük listeler sığmayıp her seferinde yeniden iniyordu.
+let _DEPO_AC=null;
+function _idb(){ return _DEPO_AC ||= new Promise((ok,no)=>{ const r=indexedDB.open(ANAHTAR("eczane_hizli"),1); r.onupgradeneeded=()=>r.result.createObjectStore("k"); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); r.onblocked=()=>no(new Error("dolu")); }); }
+async function idbOku(k){ try{ const d=await _idb(); return await new Promise((ok,no)=>{ const r=d.transaction("k").objectStore("k").get(k); r.onsuccess=()=>ok(r.result); r.onerror=()=>no(r.error); }); }catch(e){ return undefined; } }
+async function idbYaz(k,v){ try{ const d=await _idb(); await new Promise((ok,no)=>{ const t=d.transaction("k","readwrite"); t.objectStore("k").put(v,k); t.oncomplete=ok; t.onerror=()=>no(t.error); t.onabort=()=>no(t.error); }); }catch(e){} }
+async function idbSil(k){ try{ const d=await _idb(); d.transaction("k","readwrite").objectStore("k").delete(k); }catch(e){} }
+try{ Object.keys(localStorage).forEach(k=>{ if(k.startsWith("ob_")) localStorage.removeItem(k); }); }catch(e){}   // eski önbellek kalıntısı
+const _BELLEK = new Map(), _UCUS = new Map();
 async function onbellek(key, uret){
   const ver = await veriSurumu(); const mk = key+"::"+ver;
   if(_BELLEK.has(mk)) return _BELLEK.get(mk);
-  try{ const raw = localStorage.getItem(ANAHTAR("ob_"+key)); if(raw){ const o = JSON.parse(raw); if(o.v===ver){ _BELLEK.set(mk,o.d); return o.d; } } }catch(e){}
-  const d = await uret();            // hata olursa yukarı fırlar, çağıran yakalar
-  _BELLEK.set(mk, d);
-  try{ localStorage.setItem(ANAHTAR("ob_"+key), JSON.stringify({v:ver,d})); }
-  catch(e){ try{ Object.keys(localStorage).forEach(k=>{ if(k.indexOf("ob_")>-1) localStorage.removeItem(k); }); localStorage.setItem(ANAHTAR("ob_"+key), JSON.stringify({v:ver,d})); }catch(_){} }
-  return d;
+  if(_UCUS.has(mk)) return _UCUS.get(mk);
+  const is = (async()=>{
+    if(ver!=="0"){ const o = await idbOku("ob_"+key); if(o && o.v===ver){ _BELLEK.set(mk,o.d); return o.d; } }
+    const d = await uret();            // hata olursa yukarı fırlar, çağıran yakalar
+    if(ver!=="0"){ _BELLEK.set(mk, d); idbYaz("ob_"+key, {v:ver,d}); }
+    return d;
+  })();
+  _UCUS.set(mk, is);
+  try{ return await is; } finally { _UCUS.delete(mk); }
+}
+// Çıkışta maliyet/kâr içeren önbellekler silinir
+function onbellekTemizle(){ _BELLEK.clear(); ANA=null; UK.clear(); ["toplam_olu","toplam_hic","liste_miad","liste_olu","liste_hic","liste_fazla","liste_bitiyor","liste_kalacak","liste_kazandiran"].forEach(k=>idbSil("ob_"+k)); }
+
+/* ---------- hızlı ürün listesi (arama cihazda) ----------
+   Satır: [barkod, ad, stok, adet_90, psf]. Maliyet, kâr, hasta bilgisi YOK.
+   Günde bir tamamı iner; ekranda görünen sonuçlar ayrıca canlı veriyle tazelenir. */
+let HL=null, HL_ARA=null, HL_IDX=null, HL_U=null;
+function hlKur(l){ HL=l; HL_ARA=l.map(r=>araMetni(r[1])); HL_IDX=new Map(l.map((r,i)=>[r[0],i])); }
+function hlHazirla(){
+  return HL_U ||= (async()=>{
+    const o = await idbOku("urun_liste"); if(o && o.l && o.l.length) hlKur(o.l);
+    if(o && o.l && o.l.length && Date.now()-o.t < 20*3600e3) return;
+    await new Promise(r=>setTimeout(r,1500));      // önce ekran açılsın
+    const l=[];
+    for(let i=0;i<60000;i+=1000){ const { data, error } = await db.from("urun_ozet").select("barkod,ad,stok,adet_90,psf").order("barkod").range(i,i+999);
+      if(error) throw error; for(const r of data) l.push([String(r.barkod),r.ad||"",r.stok,r.adet_90,r.psf]); if(data.length<1000) break; }
+    if(l.length){ hlKur(l); await idbYaz("urun_liste",{t:Date.now(),l}); }
+  })().catch(()=>{ setTimeout(()=>{ HL_U=null; }, 60000); });   // olmazsa arama eski usulle sürer
+}
+const hlSatir = r => ({ barkod:r[0], ad:r[1], stok:r[2], adet_90:r[3], psf:r[4] });
+function hlUrun(b){ if(!HL) return null; const i=HL_IDX.get(String(b)); return i===undefined ? null : hlSatir(HL[i]); }
+function hlIsle(rows){ if(!HL) return; for(const r of rows){ const b=String(r.barkod), y=[b,r.ad||"",r.stok,r.adet_90,r.psf], i=HL_IDX.get(b);
+  if(i===undefined){ HL_IDX.set(b,HL.length); HL.push(y); HL_ARA.push(araMetni(y[1])); } else { HL[i]=y; HL_ARA[i]=araMetni(y[1]); } } }
+const stokSira = (a,b)=>(Number(b.stok)||0)-(Number(a.stok)||0);
+function hlAra(t, n){
+  if(!HL) return null; const l=[];
+  if(/^\d{5,}$/.test(t)){ for(const r of HL) if(r[0].includes(t)) l.push(hlSatir(r)); }
+  else { const k=t.split(/\s+/).filter(Boolean); for(let i=0;i<HL.length;i++){ const a=HL_ARA[i]; if(k.every(w=>a.includes(w))) l.push(hlSatir(HL[i])); } }
+  return l.sort(stokSira).slice(0,n);
 }
 
 /* ---------- yardımcılar ---------- */
@@ -616,15 +662,15 @@ async function pinKaydet(pin){
 /* ---------- eczane adı (ayar tablosunda "eczane_adi") ---------- */
 const VARSAYILAN_AD = "Cihan Eczanesi";
 function markaYaz(){ const e=document.getElementById("markaAd"); if(e) e.textContent = ECZANE_ADI || "Eczane Stok"; }
-let acilisYapildi=false;
+let acilisYapildi=false, SESSIZ_CIZ=false;
 function acilisGoster(){
   if(acilisYapildi) return; acilisYapildi=true;
   const o=document.getElementById("acilis"); if(!o) return;
   document.getElementById("acilisAd").textContent = ECZANE_ADI || VARSAYILAN_AD || "Eczane Stok";
   { const ez=document.getElementById("acilisEczaci"); if(ez) ez.textContent = ECZACI_ADI || ""; }
   o.classList.remove("gizli","ac-cik"); o.classList.add("ac-gir");
-  let bitti=false; const kapat=()=>{ if(bitti) return; bitti=true; o.classList.add("ac-cik"); setTimeout(()=>{ o.classList.add("gizli"); o.classList.remove("ac-gir","ac-cik"); }, 520); };
-  const t=setTimeout(kapat, 2600); o.addEventListener("click", ()=>{ clearTimeout(t); kapat(); }, { once:true });
+  let bitti=false; const kapat=()=>{ if(bitti) return; bitti=true; o.classList.add("ac-cik"); setTimeout(()=>{ o.classList.add("gizli"); o.classList.remove("ac-gir","ac-cik"); }, 200); };
+  const t=setTimeout(kapat, 500); o.addEventListener("click", ()=>{ clearTimeout(t); kapat(); }, { once:true });
 }
 
 let ECZANE_ADI = null;
@@ -653,7 +699,7 @@ async function eczaneAdiYukle(){
 markaYaz();
 (function(){
   const ic=document.getElementById("icerik");
-  if(ic){ let gt; new MutationObserver(()=>{ clearTimeout(gt); gt=setTimeout(()=>{ ic.classList.remove("gir"); void ic.offsetWidth; ic.classList.add("gir"); },0); }).observe(ic,{childList:true}); }
+  if(ic){ let gt; new MutationObserver(()=>{ clearTimeout(gt); gt=setTimeout(()=>{ ic.classList.remove("gir"); if(document.body.dataset.ekran==="ara" || SESSIZ_CIZ) { SESSIZ_CIZ=false; return; } void ic.offsetWidth; ic.classList.add("gir"); },0); }).observe(ic,{childList:true}); }
   document.addEventListener("pointerdown", e=>{
     const t = e.target.closest(".kart,.satir,.dl-s,.nv-satir,.ib-kart,.ib-cip,.nv-cip,.ana-dugme,.ikincil,.geri,.da-dugme,[data-liste],[data-git],.cip");
     if(!t) return;
@@ -767,7 +813,8 @@ async function basla(){
   if(session){ programiAc(); } else { girisiAc(); }
 }
 function girisiAc(){ $("#program").classList.add("gizli"); $("#girisEkrani").classList.remove("gizli"); $("#eposta").focus(); }
-function programiAc(){ $("#girisEkrani").classList.add("gizli"); $("#program").classList.remove("gizli"); markaYaz(); acilisGoster(); kilitDugmesi(); yonlendir(); setTimeout(()=>{ if(typeof hRozetArkaPlan==="function") hRozetArkaPlan(); depoRozet(); }, 0); }
+function programiAc(){ $("#girisEkrani").classList.add("gizli"); $("#program").classList.remove("gizli"); markaYaz(); acilisGoster(); kilitDugmesi(); yonlendir(); hlHazirla(); setTimeout(async ()=>{ if($("#program").classList.contains("gizli")) return;
+    if(!P.yukluMu) await puanVeriYukle().catch(()=>{}); if(!S.yuklu && hAnahtarYukle()) await sOku().catch(()=>{}); if(!MUM.t) await mumOku().catch(()=>{}); }, 1200); setTimeout(()=>{ if(typeof hRozetArkaPlan==="function") hRozetArkaPlan(); depoRozet(); }, 0); }
 
 $("#girisFormu").addEventListener("submit", async e => {
   e.preventDefault();
@@ -780,7 +827,9 @@ $("#girisFormu").addEventListener("submit", async e => {
   }
   $("#sifre").value = ""; location.hash = ""; programiAc();
 });
-$("#cikis").addEventListener("click", async () => { kilitle(); hUnut(); await db.auth.signOut(); location.hash=""; girisiAc(); });
+$("#cikis").addEventListener("click", async () => { if(ORTAK.some(kirli)){ await ortakBekle(ORTAK, 6000); if(ORTAK.some(kirli) && !confirm("Kaydedilemeyen değişiklik var. Çıkarsan kaybolur. Yine de çıkılsın mı?")) return; }
+  for(const o of ORTAK){ o.istek=o.biten; o.takildi=false; o.baz=null; } kayitDurumu(); P.yukluMu=false; TD.t=0; MUM.t=0;
+  kilitle(); hUnut(); onbellekTemizle(); await db.auth.signOut(); location.hash=""; girisiAc(); });
 $("#eveDon").addEventListener("click", () => { $("#ara").value=""; location.hash = ""; });
 // Oturum bekçisi: bilgisayar uykudan uyanınca / pencere öne gelince / 5 dk'da bir oturum tazelenir.
 // Tazelenemiyorsa (oturum düşmüş) eski ekranda sessizce takılmak yerine giriş ekranına dönülür.
@@ -806,7 +855,15 @@ db.auth.onAuthStateChange(ev=>{ if(ev==="SIGNED_OUT" && !$("#program").classList
 window.addEventListener("hashchange", yonlendir);
 let SON_BOLUM = "";   // en son ana bölüm; alt ekranlarda "Geri" buraya döner (başka bölüme atmaz)
 function geriBolum(){ location.hash = SON_BOLUM || ""; }
+let YON=0;
+async function eldenCiz(varMi, ciz, oku){   // varMi: bellekte son hali var mı · oku: tazele, false dönerse çizme
+  const yon=YON, ic=$("#icerik"), n=ic._ec=(ic._ec||0)+1; if(varMi){ SESSIZ_CIZ=true; ciz(); ic.inert=true; } else yukleniyor();
+  try { const ok = await oku(()=>yon!==YON || n!==ic._ec); if(ok===false || yon!==YON || n!==ic._ec) return; if(varMi) SESSIZ_CIZ=true; ciz(); }
+  catch(e){ if(yon===YON && n===ic._ec) hataGoster(e); }
+  finally { if(n===ic._ec) ic.inert=false; }
+}
 function yonlendir(){
+  YON++; { const ic=$("#icerik"); ic.inert=false; ic._ec=(ic._ec||0)+1; }
   const h = decodeURIComponent(location.hash.slice(1));
   document.body.dataset.ekran = (h.split("/")[0] || "ana");
   window.scrollTo(0,0);
@@ -827,7 +884,7 @@ function yonlendir(){
   if(h==="todo") return todoSayfasi();
   if(h==="mumessil") return mumSayfasi();
   if(h==="depolar") return depoSayfasi();
-  return anaEkran().then(()=>{ try{ tdAnaKutu(); }catch(e){} });
+  return anaEkran().then(ok=>{ if(ok) return tdAnaKutu(); });
 }
 
 /* ---------- grafik yardımcıları ---------- */
@@ -901,13 +958,29 @@ function gunlukGrafik(g){
 }
 
 /* ---------- ana ekran ---------- */
+let ANA=null;   // {a,P,olu,hic,t} — tutarlar yalnız bellekte durur
+// Diske yalnız tutarsız özet yazılır (ürün/kutu sayıları); tutar şifresi kapalıyken ilk açılışta hemen gösterilir
+function anaTutarsiz(v){
+  const al=(o,k)=>{ const r={}; for(const x of k) if(o && o[x]!==undefined) r[x]=o[x]; return r; };
+  const sg={}; for(const k of ["iyi","az","fazla","olu"]) if(v.P && v.P.saglik && v.P.saglik[k]) sg[k]={kalem:v.P.saglik[k].kalem};
+  return { a:al(v.a,["stok_tarihi","son_toplama","son_hata","kalem","kutu","miad_90_kutu","miad_90_tl","olu_kalem","fazla_kalem","bitiyor_kalem"]),
+    P:v.P?{ saglik:sg, miad:v.P.miad, yildiz:(v.P.yildiz||[]).map(y=>al(y,["barkod","ad","adet"])) }:null, olu:v.olu?{kalem:v.olu.kalem}:null, hic:v.hic?{kalem:v.hic.kalem}:null };
+}
 async function anaEkran(){
-  yukleniyor();
+  const yon=YON; let cizili="", kapali=kilitli();
+  if(ANA){ anaCiz(ANA); cizili=JSON.stringify([ANA.a,ANA.P,ANA.olu,ANA.hic]); if(Date.now()-ANA.t < 60000) return true; }
+  else { const o = kapali ? await idbOku("ana_ozet") : null; if(yon!==YON) return false; if(o){ anaCiz(o); cizili="ozet"; } else yukleniyor(); }
   const [a, pn, , , olu, hic] = await Promise.all([db.rpc("ana_ekran"), db.rpc("panel"), eczaneAdiYukle(), eczaciAdiYukle(),
     stokToplam("olu",()=>db.from("urun_ozet").select("stok_maliyet").gt("stok",0).or(OLU_FILTRE())),
     stokToplam("hic",()=>db.from("urun_ozet").select("stok_maliyet").gt("stok",0).is("son_satis",null).or(HIC_FILTRE()))]);
-  if(a.error) return hataGoster(a.error);
-  const o = a.data, P = pn.error ? null : pn.data;
+  if(a.error){ if(yon===YON && !cizili) hataGoster(a.error); return yon===YON && !!cizili; }
+  ANA = { a:a.data, P:pn.error?null:pn.data, olu, hic, t:Date.now() };
+  if(ANA.a.stok_tarihi) idbYaz("ana_ozet", anaTutarsiz(ANA));
+  if(yon!==YON) return false;
+  if(JSON.stringify([ANA.a,ANA.P,olu,hic])!==cizili){ if(cizili) SESSIZ_CIZ=true; anaCiz(ANA); }
+  return true;
+}
+function anaCiz({a:o, P, olu, hic}){
   if(!o.stok_tarihi){
     $("#icerik").innerHTML = `<div class="tablo"><div class="bos"><b>Henüz veri yok.</b><br>Toplayıcı Rx'ten ilk veriyi aldığında burası dolacak.</div></div>`;
     return;
@@ -1138,6 +1211,9 @@ async function kalacakHesapla(){
 function gunSonra(n){ const d=new Date(); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
 function urunHucre(r){ return `${kacis(r.ad||r.barkod)}<span class="kucuk">${kacis(r.barkod)}</span>`; }
 
+const listeVeri = k => onbellek("liste_"+k, async()=>{ const r = await LISTELER[k].sorgu(); if(r.error) throw r.error; return r.data; });
+let _onT; document.addEventListener("pointerover", e=>{ const b=e.target.closest && e.target.closest("[data-liste],[data-git]"); clearTimeout(_onT); if(!b) return;
+  const k=b.dataset.liste||b.dataset.git; if(!LISTELER[k] || k==="kalacak" || (LISTELER[k].kilitli && kilitli())) return; _onT=setTimeout(()=>listeVeri(k).catch(()=>{}), 120); }, { passive:true });
 async function liste(k){
   if(k==="depo"){ location.hash = "depolar"; return; }
   const L = LISTELER[k]; if(!L) return anaEkran();
@@ -1148,8 +1224,9 @@ async function liste(k){
       <button class="ikincil" type="button" data-kilit-ac>Tutarları aç</button></div>`;
     return;
   }
-  yukleniyor();
-  let data; try { data = await onbellek("liste_"+k, async()=>{ const r = await L.sorgu(); if(r.error) throw r.error; return r.data; }); } catch(e){ return hataGoster(e); }
+  const yon=YON; if(!_BELLEK.has("liste_"+k+"::"+_SURUM)) yukleniyor();
+  let data; try { data = await listeVeri(k); } catch(e){ return yon===YON ? hataGoster(e) : undefined; }
+  if(yon!==YON) return;
   $("#icerik").innerHTML = `
     <button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
     <div class="liste-ust">
@@ -1178,44 +1255,74 @@ let araZaman, aramaNo = 0;
 $("#ara").addEventListener("input", e => {
   clearTimeout(araZaman);
   const q = e.target.value;
-  araZaman = setTimeout(()=>{ if(araMetni(q).length>=2) location.hash = "ara/"+encodeURIComponent(q); else if(!q) location.hash=""; }, 300);
+  araZaman = setTimeout(()=>{ if(araMetni(q).length>=2) location.hash = "ara/"+encodeURIComponent(q); else if(!q) location.hash=""; }, HL ? 40 : 300);
 });
 $("#ara").addEventListener("keydown", e => { if(e.key==="Enter"){ clearTimeout(araZaman); const q=e.target.value; if(araMetni(q).length>=2) { location.hash = "ara/"+encodeURIComponent(q); yonlendir(); } } });
 
-async function aramaSonucu(q){
-  if($("#ara").value !== q) $("#ara").value = q;
-  const t = araMetni(q);
-  const sorgu = /^\d{5,}$/.test(t)
-    ? db.from("urun_ozet").select("*").like("barkod", `%${t}%`)
-    : db.from("urun_ozet").select("*").ilike("ara", `%${t.split(/\s+/).join("%")}%`);
-  const benim = ++aramaNo;
-  const { data, error } = await sorgu.order("stok",{ascending:false}).limit(60);
-  if(benim !== aramaNo) return; // daha yeni bir arama başladı
-  if(error) return hataGoster(error);
-  $("#icerik").innerHTML = `
+function aramaCiz(q, data, bekle, ek){
+  const yeni = `
     <div class="liste-ust"><div><h1>“${kacis(q)}”</h1><p>${data.length} ürün bulundu${data.length===60?" (ilk 60)":""}.</p></div></div>
     <button class="da-dugme" type="button" id="daAra">🏷️ Depolarda ara: “${kacis(q)}” <small>elinde olmayanlar dahil, bütün depolarda</small></button>
     <div class="tablo">
       ${data.length ? `<div class="satir bas"><span>Ürün</span><span class="s ek">Stok</span><span class="s ek">Aylık satış</span><span class="s">PSF</span></div>`
         + data.map(r=>`<button class="satir" type="button" data-barkod="${kacis(r.barkod)}"><span class="ad">${urunHucre(r)}</span><span class="s ek">${sayi(r.stok)}</span><span class="s ek">${sayi(r.adet_90/3)}</span><span class="s">${tl(r.psf)}</span></button>`).join("")
-        : `<div class="bos">Bu adla ürün bulunamadı. Adın bir kısmını ya da barkodu yazmayı dene.</div>`}
-    </div>`;
-  document.querySelectorAll("[data-barkod]").forEach(b=>b.addEventListener("click",()=>location.hash="urun/"+b.dataset.barkod));
+        : `<div class="bos">${bekle ? "Aranıyor…" : "Bu adla ürün bulunamadı. Adın bir kısmını ya da barkodu yazmayı dene."}</div>`}
+    </div>` + (ek||"");
+  const ic = $("#icerik"); if(ic._ara===yeni && ic.querySelector("#daAra")) return;   // aynıysa dokunma
+  ic.innerHTML = yeni; ic._ara = yeni;
+  ic.querySelectorAll("[data-barkod]").forEach(b=>b.onclick=()=>location.hash="urun/"+b.dataset.barkod);
   $("#daAra").onclick = ()=>location.hash = "depoara/"+encodeURIComponent(q);
-  if(!/^\d{5,}$/.test(t)){ const ek = await kategoriSonucu(q, t).catch(()=>""); if(ek && benim===aramaNo){ $("#icerik").insertAdjacentHTML("beforeend", ek);
-    document.querySelectorAll("[data-barkod]").forEach(b=>b.onclick=()=>location.hash="urun/"+b.dataset.barkod); } }
+}
+async function aramaSonucu(q){
+  if($("#ara").value !== q && document.activeElement !== $("#ara")) $("#ara").value = q;
+  const t = araMetni(q), yon = YON, benim = ++aramaNo;
+  const eski = () => benim !== aramaNo || yon !== YON;     // daha yeni arama ya da başka ekran
+  if(!/^\d{5,}$/.test(t)) katYukle().catch(()=>{});
+  const yerel = hlAra(t, 60);
+  if(yerel){ aramaCiz(q, yerel, true); await new Promise(r=>setTimeout(r,350)); if(eski()) return; }   // yazma bitince canlı veriyle tazele
+  const sorgu = /^\d{5,}$/.test(t)
+    ? db.from("urun_ozet").select("*").like("barkod", `%${t}%`)
+    : db.from("urun_ozet").select("*").ilike("ara", `%${t.split(/\s+/).join("%")}%`);
+  const { data, error } = await sorgu.order("stok",{ascending:false}).limit(60);
+  if(eski()) return;
+  if(error){ if(!yerel || !yerel.length) hataGoster(error); return; }
+  hlIsle(data);
+  let son = data;
+  if(yerel){ const m = new Map(yerel.map(r=>[String(r.barkod),r])); for(const r of data) m.set(String(r.barkod),r); son = [...m.values()].sort(stokSira).slice(0,60); }
+  aramaCiz(q, son);
+  if(!/^\d{5,}$/.test(t)){ const ek = await kategoriSonucu(q, t).catch(()=>""); if(ek && !eski()) aramaCiz(q, son, false, ek); }
 }
 
 /* ---------- ürün kartı ---------- */
+const UK = new Map();   // bu oturumda açılan kartlar (yalnız bellekte)
+function urunOnCiz(barkod){   // listeden bilinenleri hemen göster
+  const r = hlUrun(barkod); if(!r) return yukleniyor();
+  $("#icerik").innerHTML = `<button class="geri" type="button" onclick="geriBolum()">‹ Geri</button>
+    ${okutmaBandi(barkod)}<div class="urun-bas"><h1>${kacis(r.ad||barkod)}</h1><p>${kacis(barkod)}</p></div>
+    <div class="bilgiler">
+      <div class="bilgi"><span>Stok</span><b>${sayi(r.stok)} kutu</b><small>güncelleniyor…</small></div>
+      <div class="bilgi"><span>Ayda ortalama satış</span><b>${sayi((r.adet_90||0)/3)}</b><small>son 3 aya göre</small></div>
+      <div class="bilgi"><span>PSF</span><b>${tl(r.psf)}</b><small>güncelleniyor…</small></div>
+    </div><div class="yukleniyor">Ayrıntılar geliyor…</div>`;
+}
 async function urunKarti(barkod){
-  yukleniyor();
-  const [oz, kk, ay, gb] = await Promise.all([
+  const yon = YON, eldeki = UK.get(barkod);
+  if(eldeki){ await urunCiz(barkod, eldeki.d, yon); if(yon!==YON || Date.now()-eldeki.t < 60000) return; } else urunOnCiz(barkod);
+  const cevap = await Promise.all([
     db.from("urun_ozet").select("*").eq("barkod", barkod).maybeSingle(),
     db.from("karekod").select("miad,parti_no,ilk_gorulme").eq("barkod", barkod).eq("aktif", true).order("miad"),
     db.rpc("urun_aylik", { p_barkod: barkod }),
     db.from("gebelik_ozet").select("gebelik").eq("barkod", barkod).maybeSingle(),
   ]);
-  const hata = oz.error || kk.error || ay.error; if(hata) return hataGoster(hata);
+  const [o1, k1, a1] = cevap, hata = o1.error || k1.error || a1.error;
+  if(hata){ if(yon===YON && !eldeki) hataGoster(hata); return; }
+  const d = cevap.map(x=>({ data:x.data, error:x.error?true:null }));
+  UK.set(barkod, { d, t:Date.now() }); if(o1.data) hlIsle([o1.data]);
+  if(yon!==YON) return;
+  if(eldeki){ if(JSON.stringify(eldeki.d)===JSON.stringify(d)) return; SESSIZ_CIZ=true; }
+  return urunCiz(barkod, d, yon);
+}
+async function urunCiz(barkod, [oz, kk, ay, gb], yon){
   const geb = (gb && !gb.error && gb.data && gb.data.gebelik) ? gb.data.gebelik : "";
   const r = oz.data;
   if(!r){ $("#icerik").innerHTML = `<button class="geri" type="button" onclick="geriBolum()">‹ Geri</button><button class="da-dugme" type="button" onclick="location.hash='depoara/${kacis(barkod)}'">🏷️ Depolarda ara <small>bu barkod stok listende yok</small></button><div class="tablo"><div class="bos">Bu barkodla ürün bulunamadı.</div></div>`; return; }
@@ -1266,7 +1373,7 @@ async function urunKarti(barkod){
       <h2 class="baslik" style="margin:0">Son 12 ayda satış</h2>
       <div class="grafik">${(ay.data||[]).map(a=>{ const d=new Date(a.ay); return `<div><em>${Number(a.adet)?sayi(a.adet):""}</em><span class="cubuk" style="height:${Math.round(Number(a.adet)/enYuksek*100)}%"></span><small>${AYLAR[d.getMonth()]}</small></div>`; }).join("")}</div>
     </div>`;
-  const dp = await depoUrunSatiri(barkod);
+  const dp = await depoUrunSatiri(barkod); if(yon!==YON || $("#daUrun")) return;
   if(location.hash.includes(barkod)) $(".bilgiler").insertAdjacentHTML("afterend", `<button class="da-dugme" type="button" id="daUrun">🏷️ Depolarda şimdi ara <small>${dp?"güncel fiyat, stok ve MF":"bu ürün saatlik depo listesinde yok — depolarda ara"}</small></button>`);
   const dau = $("#daUrun"); if(dau) dau.onclick = ()=>location.hash = "depoara/"+barkod;
   if(dp && location.hash.includes(barkod)) { $("#daUrun").insertAdjacentHTML("afterend", dp);
@@ -1279,11 +1386,14 @@ async function urunKarti(barkod){
    ===================================================================== */
 const DEPO_AD = { as:"AS", sn:"Sancak", bek:"BEK" };
 let DEPO = null, DEPO_ZAMAN = 0, DEPO_FILTRE = "alinacak";
+let DEPO_U = null;
 async function depoYukle(zorla){
   if(DEPO && !zorla && Date.now()-DEPO_ZAMAN < 120000) return DEPO;
-  const { data, error } = await db.from("ayar").select("deger").eq("anahtar","depo_fiyat").maybeSingle();
-  if(error) throw error;
-  DEPO = data ? JSON.parse(data.deger) : null; DEPO_ZAMAN = Date.now(); return DEPO;
+  return DEPO_U ||= (async()=>{ try{
+    const { data, error } = await db.from("ayar").select("deger").eq("anahtar","depo_fiyat").maybeSingle();
+    if(error) throw error;
+    DEPO = data ? JSON.parse(data.deger) : null; DEPO_ZAMAN = Date.now(); return DEPO;
+  } finally { DEPO_U = null; } })();
 }
 const depoYeni = u => u.y && (Date.now() - new Date(u.y)) < 48*3600e3;
 function depoEnIyi(u){
@@ -1399,8 +1509,9 @@ function depoListeSatiri(u, aktif){
   </button>`;
 }
 async function depoSayfasi(){
-  yukleniyor(); $("#depoDugme").classList.add("aktif");
-  let v; try { v = await depoYukle(true); } catch(e){ return hataGoster(e); }
+  const yon=YON; $("#depoDugme").classList.add("aktif"); if(!DEPO || Date.now()-DEPO_ZAMAN >= 120000) yukleniyor();
+  let v; try { v = await depoYukle(); } catch(e){ return yon===YON ? hataGoster(e) : undefined; }
+  if(yon!==YON) return;
   if(!v){ $("#icerik").innerHTML = `<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button><div class="liste-ust"><div><h1>Depolar</h1><p>Henüz depo verisi yok. Eczanedeki bilgisayarda depo bilgileri girildikten sonra saatte bir güncellenir.</p></div></div>`; return; }
   const filtreler = { alinacak:"Alınacak MF (vadede öder)", oncelik:"Öncelikli MF", yeni:"Yeni MF (48 saat)", mf:"MF olanlar", hepsi:"Tümü" };
   let l = v.u.slice();
@@ -1454,7 +1565,7 @@ async function depoUrunSatiri(barkod){
    ETKEN MADDE / TEDAVİ GRUBU ARAMASI — "ağrı", "antibiyotik", "parasetamol"
    ayar.ilac_kategori = { barkod: {atc, a(etken/ATC adı), e(endikasyon), m(etken madde)} }
    ===================================================================== */
-let KAT = null;
+let KAT = null, KAT_ARA = null;
 const KAT_SOZ = {
   "agri":["N02","M01A","M02A"], "agri kesici":["N02","M01A"], "ates":["N02B"], "ates dusurucu":["N02B"], "romatizma":["M01"], "migren":["N02C"],
   "antibiyotik":["J01"], "enfeksiyon":["J01","J02","J05"], "mantar":["J02","D01","G01A"], "antiviral":["J05"],
@@ -1465,17 +1576,17 @@ const KAT_SOZ = {
   "tiroid":["H03"], "kortizon":["H02","D07"], "vitamin":["A11"], "demir":["B03A"], "kalsiyum":["A12A"],
   "goz":["S01"], "kulak":["S02"], "cilt":["D"], "krem":["D"], "sivilce":["D10"], "idrar":["G04"], "prostat":["G04C"], "dogum kontrol":["G03A"]
 };
-async function katYukle(){
-  if(KAT) return KAT;
-  const { data } = await db.from("ayar").select("deger").eq("anahtar","ilac_kategori").maybeSingle();
-  KAT = data ? JSON.parse(data.deger) : {}; return KAT;
+let KAT_U = null;
+function katYukle(){ return KAT ? Promise.resolve(KAT) : (KAT_U ||= katGetir().finally(()=>{ KAT_U = null; })); }
+async function katGetir(){
+  KAT = await buyukAyar("ilac_kategori") || {}; KAT_ARA = null; return KAT;
 }
 async function kategoriBul(t){
-  const k = await katYukle(); const ent = Object.entries(k).filter(([b,v])=>v && v.atc);
+  const k = await katYukle(); const ent = KAT_ARA ||= Object.entries(k).filter(([b,v])=>v && v.atc).map(([b,v])=>[b,v,[araMetni(v.m),araMetni(v.a),araMetni(v.e)]]);
   if(!ent.length || t.length < 3) return [];
   const atclar = KAT_SOZ[t] || (Object.keys(KAT_SOZ).find(s=>s.startsWith(t)) ? KAT_SOZ[Object.keys(KAT_SOZ).find(s=>s.startsWith(t))] : null);
-  return ent.filter(([b,v]) => (atclar && atclar.some(a=>v.atc.startsWith(a)))
-      || araMetni(v.m).includes(t) || araMetni(v.a).includes(t) || araMetni(v.e).includes(t)).map(([b])=>b);
+  return ent.filter(([b,v,n]) => (atclar && atclar.some(a=>v.atc.startsWith(a)))
+      || n.some(x=>x.includes(t))).map(([b])=>b);
 }
 async function kategoriSonucu(q, t){
   const bar = await kategoriBul(t); if(!bar.length) return "";
@@ -1528,15 +1639,23 @@ function nvSekil(ad, en){
 }
 let NV = null, nvNo = 0, nvZaman, nvSon = null, nvSecili = new Set();
 const nvAnahtar = b => String(b||"").replace(/^0+/,"");
+async function buyukAyar(anahtar){
+  const { data:g, error:e1 } = await db.from("ayar").select("guncelleme").eq("anahtar",anahtar).maybeSingle(); if(e1) throw e1;
+  if(!g) return null; const o = g.guncelleme ? await idbOku("ba_"+anahtar) : null; if(o && o.g===g.guncelleme) return o.d;
+  const { data, error } = await db.from("ayar").select("deger,guncelleme").eq("anahtar",anahtar).maybeSingle(); if(error) throw error;
+  if(!data) return null; const d = JSON.parse(data.deger); if(data.guncelleme) idbYaz("ba_"+anahtar,{g:data.guncelleme,d}); return d;
+}
 async function nvVeri(){
   if(NV) return NV;
-  const v = await onbellek("nv_veri", async()=>{ const { data, error } = await db.from("ayar").select("deger").eq("anahtar","kolay_etiket_veri").maybeSingle(); if(error) throw error; return data ? JSON.parse(data.deger) : { alanlar:[], l:[] }; });
+  const v = await buyukAyar("kolay_etiket_veri") || { alanlar:[], l:[] };
   const i = n => v.alanlar.indexOf(n);
   const ib = i("barkod"), ia = i("ad"), ie = i("endikasyon");
   NV = v.l.map(x=>{ const a = araMetni(x[ie]+" "+x[ia]); return { k:nvAnahtar(x[ib]), ad:x[ia], en:x[ie]||"", ara:" "+a, kelimeler:a.split(" ").filter(Boolean), sk:nvSekil(x[ia], x[ie]) }; });
   NV.harita = {}; for(const x of NV) NV.harita[x.k] = x;
   return NV;
 }
+let NV_ONC=null, NV_ONC_T=0;   // liste çizerken 30 sn bellekten; yıldız değiştirirken hep canlı okunur
+async function nvOncelikHizli(){ if(!NV_ONC || Date.now()-NV_ONC_T > 30000){ NV_ONC = await nvOncelik(); NV_ONC_T = Date.now(); } return NV_ONC; }
 async function nvOncelik(){
   const { data } = await db.from("ayar").select("deger").eq("anahtar","oncelikli_ver").maybeSingle();
   try { return data ? JSON.parse(data.deger) || {} : {}; } catch(e){ return {}; }
@@ -1565,13 +1684,15 @@ function gebelikKisa(g){ const c=gebelikCoz(g); if(!c) return "";
   const sira={A:1,B:2,C:3,D:4,X:5}; const en=c.tri.reduce((a,b)=>sira[b.h]>sira[a.h]?b:a);
   const [k]=GEBELIK[en.h]; return `<span class="gebelik-k">🤰 <b>${en.h}</b>* · ${k}</span>`;
 }
+const GEB_B = new Map();
 async function gebelikHarita(barkodlar){
   const m = {}; if(!barkodlar || !barkodlar.length) return m;
-  const uniq = [...new Set(barkodlar.filter(Boolean).map(b=>String(b)))];
-  for(let i=0;i<uniq.length;i+=300){
-    try { const { data } = await db.from("gebelik_ozet").select("barkod,gebelik").in("barkod", uniq.slice(i,i+300));
-      if(data) for(const r of data){ if(r.gebelik) m[r.barkod]=r.gebelik; } } catch(e){}
-  }
+  const uniq = [...new Set(barkodlar.filter(Boolean).map(b=>String(b)))], eksik = uniq.filter(b=>!GEB_B.has(b)), is = [];
+  for(let i=0;i<eksik.length;i+=300){ const p = eksik.slice(i,i+300);
+    is.push((async()=>{ try { const { data, error } = await db.from("gebelik_ozet").select("barkod,gebelik").in("barkod", p);
+      if(!error && data){ for(const b of p) GEB_B.set(b,""); for(const r of data) if(r.gebelik) GEB_B.set(String(r.barkod), r.gebelik); } } catch(e){} })()); }
+  await Promise.all(is);
+  for(const b of uniq){ const g = GEB_B.get(b); if(g) m[b] = g; }
   return m;
 }
 async function neVerelim(q){
@@ -1583,17 +1704,17 @@ async function neVerelim(q){
     <div id="nvCipler" class="nv-cipler"></div>
     <div id="nvSonuc"><div class="yukleniyor">Yükleniyor…</div></div>`;
   const inp = $("#nvAra"); inp.value = q || "";
-  inp.addEventListener("input", ()=>{ clearTimeout(nvZaman); nvZaman = setTimeout(()=>{ history.replaceState(null, "", "#neverelim/"+encodeURIComponent(inp.value)); nvSecili = new Set(); nvListele(inp.value); }, 300); });
+  inp.addEventListener("input", ()=>{ clearTimeout(nvZaman); nvZaman = setTimeout(()=>{ history.replaceState(null, "", "#neverelim/"+encodeURIComponent(inp.value)); nvSecili = new Set(); nvListele(inp.value); }, 120); });
   $("#nvSonuc").addEventListener("click", nvTikla);
   $("#nvCipler").addEventListener("click", e=>{ const c = e.target.closest("[data-sekil]"); if(!c) return; const k = c.dataset.sekil;
     if(k==="hepsi") nvSecili = new Set(); else if(nvSecili.has(k)) nvSecili.delete(k); else nvSecili.add(k); nvCiz(); });
   if(!q) inp.focus();
-  nvSecili = new Set(); nvListele(q || "");
+  nvSecili = new Set(); stokSatirlari().catch(()=>{}); nvListele(q || "");
 }
 async function nvListele(q){
   const benim = ++nvNo, kutu = $("#nvSonuc"); if(!kutu) return;
   let veri, onc;
-  try { [veri, onc] = await Promise.all([nvVeri(), nvOncelik()]); } catch(e){ return hataGoster(e); }
+  try { [veri, onc] = await Promise.all([nvVeri(), nvOncelikHizli()]); } catch(e){ return hataGoster(e); }
   if(benim !== nvNo) return;
   $("#nvCipler").innerHTML = "";
   if(!veri.length){ kutu.innerHTML = `<div class="tablo"><div class="bos">Endikasyon listesi henüz yüklenmemiş.</div></div>`; return; }
@@ -1614,10 +1735,11 @@ async function nvListele(q){
   else if(yazilanSekil.size) adaylar = veri.filter(x=>yazilanSekil.has(x.sk));
   else adaylar = Object.keys(onc).map(k=>veri.harita[k] || { k, en:"", sk:"diger" });
   if(!adaylar.length){ kutu.innerHTML = `<div class="tablo"><div class="bos">${q.trim() ? `“${kacis(q)}” için ilaç bulunamadı. Başka bir kelime dene (ör. ağrı, ateş, öksürük, alerji).` : "Aramak için yukarıya yaz. ⭐ ile işaretlenen ilaçlar burada da listelenir."}</div></div>`; return; }
-  kutu.innerHTML = `<div class="yukleniyor">Stok kontrol ediliyor…</div>`;
+  if(!_BELLEK.has("stok_satir::"+_SURUM)) kutu.innerHTML = `<div class="yukleniyor">Stok kontrol ediliyor…</div>`;
   const barkodlar = []; for(const x of adaylar.slice(0, 3000)) barkodlar.push(x.k, "0"+x.k);
-  const parca = []; for(let i=0;i<barkodlar.length;i+=200) parca.push(barkodlar.slice(i,i+200));
-  const cev = await Promise.all(parca.map(p=>db.from("urun_ozet").select("barkod,ad,stok,en_yakin_miad,psf").in("barkod", p).gt("stok",0)));
+  let cev;
+  try { const ist = new Set(barkodlar); cev = [{ data:(await stokSatirlari()).filter(r=>ist.has(String(r.barkod))) }]; }
+  catch(e){ cev = [{ error:e }]; }
   if(benim !== nvNo) return;
   const hata = cev.find(r=>r.error); if(hata) return hataGoster(hata.error);
   const gor = new Set(), l = [];
@@ -1661,6 +1783,7 @@ async function nvTikla(e){
     if(onc[k]) delete onc[k]; else onc[k] = new Date().toISOString();
     const { error } = await db.from("ayar").upsert({ anahtar:"oncelikli_ver", deger: JSON.stringify(onc), guncelleme: new Date().toISOString() });
     if(error){ y.disabled = false; return alert("Kaydedilemedi: " + hataMetni(error)); }
+    NV_ONC = onc; NV_ONC_T = Date.now();
     if(nvSon){ for(const r of nvSon.l) if(r.k===k) r.on = !!onc[k]; nvSon.l.sort((a,b)=> (a.gec - b.gec) || (b.on - a.on) || (a.en_yakin_miad||"9999").localeCompare(b.en_yakin_miad||"9999") || (b.stok - a.stok)); nvCiz(); }
     return;
   }
@@ -1726,15 +1849,16 @@ async function ibVeri(){
 // Stoktaki ilaçların "marka+doz" indeksini kurar (var/yok için). Sadece okur.
 let ibStokBar = null;
 function ibBarNorm(b){ b = String(b||"").replace(/\D/g,""); return b.replace(/^0+/,"") || "0"; }
+function stokSatirlari(){ return onbellek("stok_satir", async()=>{
+  const out = [];
+  for(let s=0;s<40000;s+=1000){ const { data, error } = await db.from("urun_ozet").select("barkod,ad,stok,en_yakin_miad,psf").gt("stok",0).order("barkod").range(s, s+999); if(error) throw error; out.push(...data); if(data.length < 1000) break; }
+  return out;
+}); }
 async function ibStokKur(){
   if(ibStok) return ibStok;
   // Ham satırları (barkod,ad) önbelleğe al; indeks her oturumda bunlardan kurulur (egress düşer).
   let rows;
-  try{ rows = await onbellek("ib_stok_rows", async()=>{
-    const out = [];
-    for(let s=0;s<40000;s+=1000){ const { data, error } = await db.from("urun_ozet").select("barkod,ad").gt("stok",0).range(s, s+999); if(error) throw error; out.push(...data); if(data.length < 1000) break; }
-    return out;
-  }); }catch(e){ rows = []; }
+  try{ rows = await stokSatirlari(); }catch(e){ rows = []; }
   const idx = {}, bar = new Set();
   for(const r of rows){ if(r.barkod) bar.add(ibBarNorm(r.barkod)); const k = ibKelimeler(r.ad||""); const set = new Set(k); const ilk = k.find(t=>!IB_GENEL.has(t) && !/^\d/.test(t));
     if(ilk){ (idx[ilk] = idx[ilk] || []).push(set); } }
@@ -1899,7 +2023,7 @@ async function ayarOku(anahtar){ const { data, error } = await db.from("ayar").s
 async function ayarYaz(anahtar, deger){ const { error } = await db.from("ayar").upsert({ anahtar, deger, guncelleme:new Date().toISOString() }); if(error) throw error; }
 function hAnahtarSakla(k){ H.anahtar = k; try{ localStorage.setItem(ANAHTAR("hastaKey"), b64(k)); }catch(e){} }
 function hAnahtarYukle(){ if(H.anahtar) return H.anahtar; try{ const s = localStorage.getItem(ANAHTAR("hastaKey")) || sessionStorage.getItem(ANAHTAR("hastaKey")); if(s) H.anahtar = unb64(s); }catch(e){} return H.anahtar; }
-function hUnut(){ H.anahtar = null; H.veri = null; H.durum = {}; try{ localStorage.removeItem(ANAHTAR("hastaKey")); sessionStorage.removeItem(ANAHTAR("hastaKey")); }catch(e){} $("#hastaRozet").classList.add("gizli"); }
+function hUnut(){ S.yuklu = false; H.anahtar = null; H.veri = null; H.durum = {}; try{ localStorage.removeItem(ANAHTAR("hastaKey")); sessionStorage.removeItem(ANAHTAR("hastaKey")); }catch(e){} $("#hastaRozet").classList.add("gizli"); }
 // Otomatik anahtar: hasta anahtarı Supabase'de (RLS ile sadece giriş yapan okur) saklanır,
 // böylece Hastalar/Sipariş hasta şifresi SORMADAN açılır. Veri yine şifreli + login arkasında.
 async function hOtoYukle(){
@@ -1917,6 +2041,71 @@ async function hAnahtarHazirla(kontDeger){
   return k;
 }
 
+/* ---------- ortak kayıt (birden çok bilgisayar aynı listeyi yazar) ----------
+   baz = sunucudan bilinen son hal. Kaydederken sunucudaki güncel liste okunur, yalnız BENİM değişikliğim üstüne işlenir.
+   Okuma ile yazma arasında başkası yazdıysa (guncelleme değişmiş) baştan denenir. */
+const kopya = x => x===undefined ? undefined : JSON.parse(JSON.stringify(x));
+function anahtarli(l){ const say={}, m=new Map(); for(const x of l){ const k=String(x.id!=null?x.id:JSON.stringify(x)); say[k]=(say[k]||0)+1; m.set(k+"#"+say[k], x); } return m; }
+function birles(baz, ben, gun){
+  const B=anahtarli(baz), M=anahtarli(ben), G=anahtarli(gun), son=[], js=x=>JSON.stringify(x);
+  for(const [k,g] of G){ const m=M.get(k), b=B.get(k);
+    if(!m){ if(!b) son.push(g); continue; }                 // bende yok: baz'da vardıysa ben sildim, yoksa başkası ekledi
+    for(const a of new Set([...Object.keys(m),...Object.keys(g)])){ if(b && js(m[a])===js(b[a])){ if(g[a]===undefined) delete m[a]; else m[a]=g[a]; } }   // değiştirmediğim alan: günceli al
+    son.push(m); }
+  for(const [k,m] of M){ if(G.has(k)) continue; const b=B.get(k); if(!b || js(b)!==js(m)) son.push(m); }   // yeni eklediğim / değiştirdiğim
+  return son;
+}
+const ORTAK = [];
+function ortak(o){ Object.assign(o,{ baz:null, istek:0, biten:0, deneme:0, n:0, calisan:false, takildi:false }); ORTAK.push(o); return o; }
+const kirli = o => o.istek!==o.biten;
+async function ortakCoz(o, satir, k){ if(!satir) return []; return o.coz(JSON.parse(o.sifreli ? await hCoz(k, satir.deger) : satir.deger)); }
+function ortakIsle(o, gun){ const g=kopya(gun); o.koy(o.baz ? birles(o.baz, o.al(), gun) : (kirli(o) ? birles([], o.al(), gun) : gun)); o.baz=g; }
+async function ortakYaz(o){
+  const k=o.k; o.n++;
+  for(let i=0;i<6;i++){
+    const satir = await ayarOku(o.ad); ortakIsle(o, await ortakCoz(o, satir, k));
+    const son = kopya(o.al()), duz = JSON.stringify(o.paket()), deger = o.sifreli ? await hSifrele(k, duz) : duz, g = new Date().toISOString();
+    if(satir && satir.guncelleme){
+      const { data, error } = await db.from("ayar").update({ deger, guncelleme:g }).eq("anahtar",o.ad).eq("guncelleme",satir.guncelleme).select("anahtar");
+      if(error) throw error; if(!data || !data.length) continue;   // araya başka bilgisayar girdi: baştan
+    } else await ayarYaz(o.ad, deger);
+    o.baz = son; o.n++; return;
+  }
+  throw new Error("Başka bilgisayarlar aynı anda yazıyor");
+}
+function arkadaKaydet(o){ o.istek++; o.n++; o.takildi=false; if(o.sifreli && H.anahtar) o.k=H.anahtar; if(!o.calisan) ortakDongu(o); kayitDurumu(); return Promise.resolve(); }
+async function ortakDongu(o){
+  o.calisan=true; o.deneme=0;
+  while(kirli(o)){ const i=o.istek;
+    try{ await ortakYaz(o); o.biten=i; o.deneme=0; }
+    catch(e){ if(++o.deneme>3){ o.takildi=true; break; } await new Promise(r=>setTimeout(r, 1500*o.deneme)); }
+  }
+  o.calisan=false; kayitDurumu();
+}
+async function ortakBekle(liste, ms){ const t=Date.now(); while(liste.some(kirli) && !liste.some(o=>o.takildi) && Date.now()-t<ms) await new Promise(r=>setTimeout(r,40)); return !liste.some(kirli); }
+let _kdT;
+function kayitDurumu(){
+  let e=document.getElementById("kayitDurum"); const tak=ORTAK.some(o=>o.takildi), bek=ORTAK.some(kirli);
+  if(!e){ if(!bek) return; e=document.createElement("button"); e.id="kayitDurum"; e.type="button"; e.style.cssText="position:fixed;right:14px;bottom:14px;z-index:150;border:0;border-radius:999px;padding:9px 14px;color:#fff;font-size:14px;font-weight:600";
+    e.onclick=()=>{ for(const o of ORTAK) if(o.takildi) arkadaKaydet(o); }; document.body.appendChild(e); }
+  clearTimeout(_kdT); e.style.display="block"; e.style.background = tak?"#C0392B":bek?"#6E8780":"#12805a";
+  e.textContent = tak?"⚠️ Kaydedilemedi — dokun, tekrar dene":bek?"Kaydediliyor…":"✓ Kaydedildi";
+  if(!bek) _kdT=setTimeout(()=>{ e.style.display="none"; }, 1200);
+}
+window.addEventListener("beforeunload", e=>{ if(ORTAK.some(kirli)){ e.preventDefault(); e.returnValue=""; } });
+// okunan satırı ekrandaki listeye işle; okuma sırasında kayıt başladıysa eski sayılır, atlanır
+const ortakAn = () => ORTAK.map(o=>o.n);
+async function ortakTazele(o, satir, an, k){ const gun=await ortakCoz(o, satir, k); if(o.n!==an[ORTAK.indexOf(o)] || kirli(o)) return; ortakIsle(o, gun); }
+const O_KAYIT = ortak({ ad:"siparisler", sifreli:true, al:()=>S.kayit, koy:l=>{ S.kayit=l; }, coz:l=>(l||[]).filter(x=>x && typeof x==="object" && x.id), paket:()=>S.kayit });
+const O_ADAY = ortak({ ad:"sgk_aday", sifreli:true, al:()=>((S.aday&&S.aday.liste)||[]).map(x=>({ id:x.rec, x })), koy:l=>{ S.aday=S.aday||{sonZaman:null}; S.aday.liste=l.map(y=>y.x); },
+  coz:v=>{ v=v||{}; S.aday=S.aday||{sonZaman:null,liste:[]}; if(v.sonZaman && (!S.aday.sonZaman || v.sonZaman>S.aday.sonZaman)) S.aday.sonZaman=v.sonZaman; return (v.liste||[]).filter(x=>x && x.rec).map(x=>({ id:x.rec, x })); }, paket:()=>S.aday });
+const O_GIZLI = ortak({ ad:"sgk_eksik_gizli", sifreli:true, al:()=>(S.eksikGizli||[]).map(r=>({ id:r })), koy:l=>{ S.eksikGizli=l.map(x=>x.id); }, coz:l=>(l||[]).map(r=>({ id:r })), paket:()=>S.eksikGizli||[] });
+const O_TEL = ortak({ ad:"siparis_tel", sifreli:true, al:()=>Object.entries(S.tel||{}).map(([id,v])=>({ id, v })), koy:l=>{ S.tel=Object.fromEntries(l.map(x=>[x.id,x.v])); }, coz:o=>Object.entries(o||{}).map(([id,v])=>({ id, v })), paket:()=>S.tel||{} });
+const O_MUSTERI = ortak({ ad:"puan_musteri", al:()=>P.musteri, koy:l=>{ P.musteri=l; pBakiyeler(); }, coz:l=>l||[], paket:()=>P.musteri });
+const pDuz = o => Object.entries(o||{}).flatMap(([cid,l])=>(l||[]).map(x=>({ id:cid+"|"+(x.id||JSON.stringify(x)), cid, x })));
+const O_ISLEM = ortak({ ad:"puan_islem", al:()=>pDuz(P.islem), koy:l=>{ const y={}; for(const t of l) (y[t.cid]=y[t.cid]||[]).push(t.x); P.islem=y; pBakiyeler(); }, coz:pDuz, paket:()=>P.islem });
+function pBakiyeler(){ for(const c of P.musteri) if(P.islem[c.id]) c.balance=pBakiye(c.id); }
+
 function gunStr(d){ const x=new Date(d); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); }
 function gunGoreli(d){ const g = gunFarki(d); if(g===null) return "—"; if(g===0) return "bugün"; if(g===1) return "yarın"; if(g===-1) return "dün"; return g>0 ? g+" gün sonra" : (-g)+" gün geçti"; }
 function telNo(t){ let s = String(t||"").replace(/\D/g,""); if(!s) return ""; if(s.startsWith("0090")) s=s.slice(2); if(s.startsWith("0")) s=s.slice(1); if(s.length===10 && s[0]==="5") s="90"+s; return /^905\d{9}$/.test(s) ? s : ""; }
@@ -1933,19 +2122,17 @@ async function hDurumKaydet(p, degisim){
 
 async function hastaSayfasi(){
   $("#hastaDugme").classList.add("aktif");
-  yukleniyor();
-  let tuz, kont;
-  try { tuz = await ayarOku("hasta_tuz"); kont = await ayarOku("hasta_kontrol"); }
-  catch(e){ return hataGoster(e); }
-  if(!tuz || !kont) return hSifreBelirle();
-  if(!await hAnahtarHazirla(kont.deger)) return hSifreSor(tuz.deger, kont.deger);
-  try {
-    const [l, d, s] = await Promise.all([ayarOku("hasta_liste"), ayarOku("hasta_durum"), ayarOku("hasta_mesaj")]);
+  if(!H.sablon) H.sablon = Object.assign({}, HSABLON_VARSAYILAN);
+  return eldenCiz(!!(hAnahtarYukle() && H.veri), hCiz, async eski=>{
+    const [tuz, kont, l, d, s] = await Promise.all(["hasta_tuz","hasta_kontrol","hasta_liste","hasta_durum","hasta_mesaj"].map(ayarOku));
+    if(eski()) return false;
+    if(!tuz || !kont){ hSifreBelirle(); return false; }
+    const anahtar = await hAnahtarHazirla(kont.deger); if(eski()) return false;
+    if(!anahtar){ hSifreSor(tuz.deger, kont.deger); return false; }
     H.veri = l ? JSON.parse(await hCoz(H.anahtar, l.deger)) : null;
     H.durum = d ? JSON.parse(await hCoz(H.anahtar, d.deger)) : {};
     H.sablon = Object.assign({}, HSABLON_VARSAYILAN, s ? JSON.parse(s.deger) : {});
-  } catch(e){ return hataGoster(e); }
-  hCiz();
+  });
 }
 function hSifreFormu(baslik, aciklama, iki, dugme){
   return `<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
@@ -2181,7 +2368,7 @@ const SODEME_HTML = `<div class="alan" style="margin-top:10px"><span>Ödeme (has
 function sTelAnahtar(tc,ad){ return (String(tc||"").trim() || ("ad:"+String(ad||"").trim().toLocaleLowerCase("tr"))); }
 function sTelBul(tc,ad){ const k=sTelAnahtar(tc,ad); return (S.tel&&S.tel[k]) || ""; }
 async function sTelHatirla(tc,ad,tel){ const t=telNo(tel); const k=sTelAnahtar(tc,ad); if(!k) return; if(t){ S.tel[k]=tel; } await sTelDepoKaydet(); }
-async function sTelDepoKaydet(){ try { await ayarYaz("siparis_tel", await hSifrele(H.anahtar, JSON.stringify(S.tel||{}))); } catch(e){} }
+function sTelDepoKaydet(){ return arkadaKaydet(O_TEL); }
 function sTelUnutBagla(tc,ad){ const b=$("#sTelUnut"); if(!b) return; b.addEventListener("click", async ()=>{ delete S.tel[sTelAnahtar(tc,ad)]; await sTelDepoKaydet(); const t=$("#sTel"); if(t) t.value=""; b.remove(); }); }
 function sSuz(list){ const q=(S.ara||"").trim().toLocaleLowerCase("tr"); if(!q) return list; return list.filter(o=>(((o.ad||"")+" "+(o.rec||"")).toLocaleLowerCase("tr")).includes(q)); }
 // ---- Elden siparişte otomatik tamamlama ----
@@ -2197,6 +2384,8 @@ async function sIlacAra(term){
   const t = araMetni(term); if(!t || t.length<2) return [];
   const sorgu = /^\d{4,}$/.test(t) ? db.from("urun_ozet").select("barkod,ad,stok,adet_90,psf").like("barkod",`%${t}%`)
                                    : db.from("urun_ozet").select("barkod,ad,stok,adet_90,psf").ilike("ara",`%${t.split(/\s+/).join("%")}%`);
+  const yerel = hlAra(t, 8);
+  if(yerel && yerel.length){ try { const { data, error } = await db.from("urun_ozet").select("barkod,ad,stok,adet_90,psf").in("barkod", yerel.map(r=>r.barkod)); if(!error && data && data.length) return data.sort(stokSira); } catch(e){} }
   try { const { data } = await sorgu.order("stok",{ascending:false}).limit(8); return data||[]; } catch(e){ return []; }
 }
 // bir ilacın satış/stok/para + MF özeti (elden ve ürün ekleme ekranlarında gösterilir)
@@ -2224,33 +2413,40 @@ const SONE_STIL = "display:none;width:100%;box-sizing:border-box;border:1px soli
 let S_SES_SON = 0;
 function sBul(id){ return S.kayit.find(o=>o.id===id); }
 
+let S_U = null;
+function sOku(){ return S_U ||= sOkuIc().finally(()=>{ S_U=null; }); }
+async function sOkuIc(){   // yalnız okur; ekrana dokunmaz
+  const an = ortakAn(), t0 = Date.now();
+  const [tuz, kont, a, s, son, cfg, edb, egz, tl, al] = await Promise.all(["hasta_tuz","hasta_kontrol","sgk_aday","siparisler","sgk_son","siparis_ayar","sgk_eksik_db","sgk_eksik_gizli","siparis_tel","alim_son"].map(ayarOku));
+  if(!tuz || !kont) return { tuzYok:true };
+  const k = await hAnahtarHazirla(kont.deger); if(!k) return { sifre:true, tuz, kont };
+  await ortakTazele(O_ADAY, a, an, k); await ortakTazele(O_KAYIT, s, an, k);
+  await ortakTazele(O_GIZLI, egz, an, k).catch(()=>{}); await ortakTazele(O_TEL, tl, an, k).catch(()=>{});
+  if(cfg){ try{ S.ayar = Object.assign(S.ayar, JSON.parse(cfg.deger)); if(!S.ayar.mesaj) S.ayar.mesaj={}; if(!S.ayar.yerler) S.ayar.yerler=["Banko","Buzdolabı"]; }catch(e){} }
+  try { S.eksikDb = edb ? JSON.parse(await hCoz(k, edb.deger)) : { zaman:null, liste:[] }; } catch(e){ S.eksikDb = { zaman:null, liste:[] }; }
+  S.eksikDb.liste = (S.eksikDb.liste||[]).filter(x=>x && x.rec);
+  try { S.sonHam = son ? JSON.parse(await hCoz(k, son.deger)) : null; } catch(e){ S.sonHam = null; }
+  try { S.alimSon = al ? JSON.parse(al.deger) : {zaman:null,ilac:{}}; if(!S.alimSon.ilac) S.alimSon.ilac={}; } catch(e){ S.alimSon={zaman:null,ilac:{}}; }
+  if(H.anahtar){ S.yuklu = true; S.t = t0; }
+  return {};
+}
 async function siparisSayfasi(){
   $("#siparisDugme").classList.add("aktif");
-  yukleniyor();
-  let tuz, kont;
-  try { tuz = await ayarOku("hasta_tuz"); kont = await ayarOku("hasta_kontrol"); }
-  catch(e){ return hataGoster(e); }
-  if(!tuz || !kont){ $("#icerik").innerHTML = `<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button><div class="liste-ust"><div><h1>📦 Sipariş</h1><p>Önce <b>Hastalar</b> ekranından hasta şifresini belirle; sipariş verileri de o şifreyle korunur.</p></div></div>`; return; }
-  try {
-    if(!await hAnahtarHazirla(kont.deger)) return sSifreSor(tuz.deger, kont.deger);
-    const [a, s, son, cfg, edb, egz, tl, al] = await Promise.all([ayarOku("sgk_aday"), ayarOku("siparisler"), ayarOku("sgk_son"), ayarOku("siparis_ayar"), ayarOku("sgk_eksik_db"), ayarOku("sgk_eksik_gizli"), ayarOku("siparis_tel"), ayarOku("alim_son")]);
-    S.aday = a ? JSON.parse(await hCoz(H.anahtar, a.deger)) : { sonZaman:null, liste:[] };
-    if(!S.aday.liste) S.aday.liste = [];
-    S.kayit = s ? JSON.parse(await hCoz(H.anahtar, s.deger)) : [];
-    if(cfg){ try{ S.ayar = Object.assign(S.ayar, JSON.parse(cfg.deger)); if(!S.ayar.mesaj) S.ayar.mesaj={}; if(!S.ayar.yerler) S.ayar.yerler=["Banko","Buzdolabı"]; }catch(e){} }
-    try { S.tel = tl ? JSON.parse(await hCoz(H.anahtar, tl.deger)) : {}; } catch(e){ S.tel = {}; }
-    try { S.eksikDb = edb ? JSON.parse(await hCoz(H.anahtar, edb.deger)) : { zaman:null, liste:[] }; } catch(e){ S.eksikDb = { zaman:null, liste:[] }; }
-    if(!S.eksikDb.liste) S.eksikDb.liste = [];
-    try { S.eksikGizli = egz ? JSON.parse(await hCoz(H.anahtar, egz.deger)) : []; } catch(e){ S.eksikGizli = []; }
-    if(son){ try{ await sSonBirlestir(JSON.parse(await hCoz(H.anahtar, son.deger))); }catch(e){} }
-    try { S.alimSon = al ? JSON.parse(al.deger) : {zaman:null,ilac:{}}; if(!S.alimSon.ilac) S.alimSon.ilac={}; } catch(e){ S.alimSon={zaman:null,ilac:{}}; }
-    S.aday.liste = (S.aday.liste||[]).filter(x=>x && x.rec);
-    S.kayit = (S.kayit||[]).filter(x=>x && typeof x==="object" && x.id);
-    if(S.eksikDb && S.eksikDb.liste) S.eksikDb.liste = S.eksikDb.liste.filter(x=>x && x.rec);
-    await sAlimKontrol();
-    sCiz();
-    sYoklamaBaslat();
-  } catch(e){ return hataGoster(e); }
+  const yon = YON, hazir = !!(S.yuklu && H.anahtar);
+  const cizilir = () => { const ic=$("#icerik"), a=document.activeElement; return yon===YON && !!$("#sYenile") && !(a && ic.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)); };   // form açıksa / yazı yazılıyorsa üstüne çizme
+  if(hazir){ SESSIZ_CIZ=true; sCiz(); sYoklamaBaslat(); } else yukleniyor();
+  if(!hazir || Date.now()-(S.t||0) > 15000){
+    let r; try { r = await sOku(); } catch(e){ if(yon===YON && !hazir) hataGoster(e); return; }
+    if(yon!==YON) return;
+    if(r.tuzYok){ $("#icerik").innerHTML = `<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button><div class="liste-ust"><div><h1>📦 Sipariş</h1><p>Önce <b>Hastalar</b> ekranından hasta şifresini belirle; sipariş verileri de o şifreyle korunur.</p></div></div>`; return; }
+    if(r.sifre) return sSifreSor(r.tuz.deger, r.kont.deger);
+    try{ await sSonBirlestir(S.sonHam); }catch(e){}
+    await sAlimKontrol(); if(yon!==YON) return;
+    if(!hazir || cizilir()){ SESSIZ_CIZ=hazir; sCiz(); } if(!hazir) sYoklamaBaslat();
+  } else {
+    let d=false; try{ d = await sSonBirlestir(S.sonHam); }catch(e){} d = (await sAlimKontrol()) || d;
+    if(d && cizilir()){ SESSIZ_CIZ=true; sCiz(); }
+  }
 }
 /* Köprü (siparis-tara.ps1) sgk_son'a tek aday yazar; web burada kendi kalıcı
    listesine (sgk_aday) ekler. sonZaman = en son işlenen tarama; aynı tarama
@@ -2275,12 +2471,15 @@ function sYoklamaBaslat(){
     if(!H.anahtar) return;
     try{
       let degisti=false, sesCal=false;
-      const son = await ayarOku("sgk_son");
-      if(son){ const c = JSON.parse(await hCoz(H.anahtar, son.deger)); if(c.zaman && c.zaman!==S.aday.sonZaman){ if(await sSonBirlestir(c)){ degisti=true; sesCal=true; } } }
-      const edb = await ayarOku("sgk_eksik_db");
-      if(edb){ const e = JSON.parse(await hCoz(H.anahtar, edb.deger)); if(e.zaman && e.zaman!==(S.eksikDb&&S.eksikDb.zaman)){ const onceki=sEksikDbAcik().length; S.eksikDb=e; if(!S.eksikDb.liste)S.eksikDb.liste=[]; degisti=true; if(sEksikDbAcik().length>onceki) sesCal=true; } }
-      const al = await ayarOku("alim_son");
-      if(al){ try{ const a=JSON.parse(al.deger); if(a.zaman && a.zaman!==(S.alimSon&&S.alimSon.zaman)){ S.alimSon=a; if(!S.alimSon.ilac)S.alimSon.ilac={}; if(await sAlimKontrol()){ degisti=true; sesCal=true; } } }catch(e){} }
+      const { data:zm, error:ze } = await db.from("ayar").select("anahtar,guncelleme").in("anahtar",["sgk_son","sgk_eksik_db","alim_son"]); if(ze) return;
+      const degismis = a => { const z=(zm||[]).find(x=>x.anahtar===a); return !!z && (!z.guncelleme || (S.yokG=S.yokG||{})[a]!==z.guncelleme); };
+      const yokOku = async a => { if(!degismis(a)) return null; const r=await ayarOku(a); S.yokG=S.yokG||{}; if(r) r.isle=()=>{ S.yokG[a]=r.guncelleme; }; return r; };
+      const son = await yokOku("sgk_son");
+      if(son){ const c = JSON.parse(await hCoz(H.anahtar, son.deger)); if(c.zaman && c.zaman!==S.aday.sonZaman){ if(await sSonBirlestir(c)){ degisti=true; sesCal=true; } } son.isle(); }
+      const edb = await yokOku("sgk_eksik_db");
+      if(edb){ const e = JSON.parse(await hCoz(H.anahtar, edb.deger)); if(e.zaman && e.zaman!==(S.eksikDb&&S.eksikDb.zaman)){ const onceki=sEksikDbAcik().length; S.eksikDb=e; if(!S.eksikDb.liste)S.eksikDb.liste=[]; degisti=true; if(sEksikDbAcik().length>onceki) sesCal=true; } edb.isle(); }
+      const al = await yokOku("alim_son");
+      if(al){ try{ const a=JSON.parse(al.deger); if(a.zaman && a.zaman!==(S.alimSon&&S.alimSon.zaman)){ S.alimSon=a; if(!S.alimSon.ilac)S.alimSon.ilac={}; if(await sAlimKontrol()){ degisti=true; sesCal=true; } } al.isle(); }catch(e){} }
       try{ if(S.kayit.some(o=>o.durum==="verildi")){ const sl=await sepetListe(); let dd=false; for(const it of sl){ if(it.sip && it.durum==="sepette"){ const oo=sBul(it.sip); if(oo && oo.durum==="verildi"){ oo.durum="depoda"; oo.sira=oo.sira||{}; oo.sira.depoda=new Date().toISOString(); dd=true; } } } if(dd){ await sKaydet(); degisti=true; } } }catch(e){}
       if(degisti){ if(sesCal && S.ayar.ses) sSesCal(); sCiz(); }
     }catch(e){}
@@ -2295,8 +2494,8 @@ function sSifreSor(tuz, kont){
     catch(err){ $("#hsHata").textContent = "Şifre yanlış."; }
   });
 }
-async function sKaydet(){ try { await ayarYaz("siparisler", await hSifrele(H.anahtar, JSON.stringify(S.kayit))); } catch(e){ alert("Kaydedilemedi: "+hataMetni(e)); } }
-async function sAdayKaydet(){ try { await ayarYaz("sgk_aday", await hSifrele(H.anahtar, JSON.stringify(S.aday))); } catch(e){} }
+function sKaydet(){ return arkadaKaydet(O_KAYIT); }
+function sAdayKaydet(){ return arkadaKaydet(O_ADAY); }
 async function sAyarKaydet(){ try { await ayarYaz("siparis_ayar", JSON.stringify(S.ayar)); } catch(e){} }
 function sAdayAcik(){
   const alinmis = new Set(S.kayit.filter(o=>o.kaynak==="sgk").map(o=>o.rec));
@@ -2351,7 +2550,7 @@ function sCiz(){
   const ab=$("#sAyar"); if(ab) ab.addEventListener("click", sAyarEkrani);
   const gb=$("#sGeldiB"); if(gb) gb.addEventListener("click", async ()=>{ S.kayit.forEach(o=>{ if(o.durum==="geldi") o.geldiGor=true; }); await sKaydet(); S.gorunum="aktif"; sCiz(); });
   const ses=$("#sSes"); if(ses) ses.addEventListener("change", ()=>{ S.ayar.ses=ses.checked; sAyarKaydet(); });
-  const yb=$("#sYenile"); if(yb) yb.addEventListener("click", ()=>{ yb.textContent="⏳ Yenileniyor…"; siparisSayfasi(); });
+  const yb=$("#sYenile"); if(yb) yb.addEventListener("click", ()=>{ S.t=0; siparisSayfasi(); const y2=$("#sYenile"); if(y2) y2.textContent="⏳ Yenileniyor…"; });
   document.querySelectorAll("[data-sg]").forEach(b=>b.addEventListener("click", ()=>{ S.gorunum=b.dataset.sg; sCiz(); }));
   document.querySelectorAll("[data-sol]").forEach(b=>b.addEventListener("click", ()=>sOlusturForm(b.dataset.sol)));
   document.querySelectorAll("[data-sred]").forEach(b=>b.addEventListener("click", ()=>sAdayRed(b.dataset.sred)));
@@ -2398,7 +2597,7 @@ function sEksikDbKart(r){
       <button class="hcip" type="button" data-sgiz="${kacis(r.rec)}" title="Bu reçeteyi gizle">✖ Gizle</button></div>
     <div class="ilaclar">${il}</div></div>`;
 }
-async function sGizliKaydet(){ try{ await ayarYaz("sgk_eksik_gizli", await hSifrele(H.anahtar, JSON.stringify(S.eksikGizli||[]))); }catch(e){} }
+function sGizliKaydet(){ return arkadaKaydet(O_GIZLI); }
 async function sGizle(rec){
   S.eksikGizli = S.eksikGizli||[]; if(!S.eksikGizli.includes(rec)) S.eksikGizli.push(rec);
   await sGizliKaydet(); sCiz();
@@ -2822,19 +3021,18 @@ function pMDil(c){ return (c && c.dil) ? c.dil : "tr"; }
 function pMsgDeger(c){ return { ad:c.ad||"", soyad:c.soyad||"", hitap:pHitap(c), puan:pPuanStr(pBakiye(c.id)), hediye:P.ayar.config.birthdayGift, eczane:(typeof ECZANE_ADI!=="undefined"&&ECZANE_ADI)||"Eczane", seviye:pTier(c).name }; }
 function pMsgMetin(cid, tip){ const c=P.musteri.find(x=>x.id===cid); if(!c) return ""; const w=P.ayar.config.waLang&&P.ayar.config.waLang[pMDil(c)]; const s=(w&&w[tip])||PUAN_SABLON_TR[tip]||""; return pSablon(s, pMsgDeger(c)); }
 
-async function puanVeriYukle(){
-  try{
-    const [a,m,i] = await Promise.all([ayarOku("puan_ayar"), ayarOku("puan_musteri"), ayarOku("puan_islem")]);
-    P.ayar = a ? JSON.parse(a.deger) : JSON.parse(JSON.stringify(PUAN_VARSAYILAN_AYAR));
-    if(!P.ayar.config) P.ayar.config = JSON.parse(JSON.stringify(PUAN_VARSAYILAN_AYAR.config));
-    P.musteri = m ? JSON.parse(m.deger) : [];
-    P.islem = i ? JSON.parse(i.deger) : {};
-    P.yukluMu = true;
-  }catch(e){ P.ayar=P.ayar||JSON.parse(JSON.stringify(PUAN_VARSAYILAN_AYAR)); P.musteri=P.musteri||[]; P.islem=P.islem||{}; }
-}
+let P_U = null;
+function puanVeriYukle(){ return P_U ||= (async()=>{
+  const an = ortakAn();
+  const [a,m,i] = await Promise.all([ayarOku("puan_ayar"), ayarOku("puan_musteri"), ayarOku("puan_islem")]);
+  if(!P.ayar || !P.yukluMu || document.body.dataset.ekran!=="puan"){ const y = a ? JSON.parse(a.deger) : JSON.parse(JSON.stringify(PUAN_VARSAYILAN_AYAR));
+    if(!y.config) y.config = JSON.parse(JSON.stringify(PUAN_VARSAYILAN_AYAR.config)); P.ayar = y; }
+  await ortakTazele(O_ISLEM, i, an); await ortakTazele(O_MUSTERI, m, an);
+  P.yukluMu = true; P.t = Date.now();
+})().finally(()=>{ P_U = null; }); }
 async function pAyarKaydet(){ await ayarYaz("puan_ayar", JSON.stringify(P.ayar)); }
-async function pMusteriKaydetBulut(){ await ayarYaz("puan_musteri", JSON.stringify(P.musteri)); }
-async function pIslemKaydetBulut(){ await ayarYaz("puan_islem", JSON.stringify(P.islem)); }
+function pMusteriKaydetBulut(){ return arkadaKaydet(O_MUSTERI); }
+function pIslemKaydetBulut(){ return arkadaKaydet(O_ISLEM); }
 function pUuid(){ try{ return crypto.randomUUID(); }catch(e){ return "px-"+Date.now()+"-"+Math.random().toString(36).slice(2,9); } }
 
 async function pKazandir(cid, tutar, oran){
@@ -2846,6 +3044,8 @@ async function pKazandir(cid, tutar, oran){
   await Promise.all([pIslemKaydetBulut(), pMusteriKaydetBulut()]);
 }
 async function pKullan(cid, puan){
+  // harcamadan önce güncel bakiye: puan başka bilgisayarda kullanılmış olabilir
+  try { await ortakBekle([O_ISLEM,O_MUSTERI], 8000); await puanVeriYukle(); } catch(e){ alert("Güncel puan okunamadı, puan kullanılmadı. "+hataMetni(e)); return; }
   const c=P.musteri.find(x=>x.id===cid); if(!c) return;
   const bak=pBakiye(cid); const kul=Number(puan);
   if(kul>bak+0.001){ alert("Yetersiz puan. Bakiye: "+pPuanStr(bak)); return; }
@@ -2910,7 +3110,10 @@ function pCsvIndir(basliklar, satirlar, dosya){
 /* ===================== Ekranlar ===================== */
 async function puanSayfasi(){
   $("#puanDugme").classList.add("aktif");
-  if(!P.yukluMu){ yukleniyor(); await puanVeriYukle(); }
+  if(!P.yukluMu){ const yon=YON; yukleniyor(); try{ await puanVeriYukle(); }catch(e){ return yon===YON ? hataGoster(e) : undefined; } if(yon!==YON) return; }
+  else if(Date.now()-P.t > 15000){ const yon=YON, once=JSON.stringify([P.musteri,P.islem]); P.t=Date.now();   // hemen aç, arkadan tazele
+    puanVeriYukle().then(()=>{ const ic=$("#icerik"), a=document.activeElement; if(yon!==YON || P.sekme==="ayar" || !$("#puanGovde") || (a && ic.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) return;
+      if(JSON.stringify([P.musteri,P.islem])!==once){ SESSIZ_CIZ=true; puanSayfasi(); } }).catch(()=>{ P.t=0; }); }
   const dgSay=pDogumYaklasan().length, bugun=pDogumYaklasan().filter(x=>x.gun===0).length;
   const sek=(k,et)=>`<button type="button" onclick="P.sekme='${k}';P.tierFiltre=null;puanSayfasi()" style="padding:8px 12px;border:1px solid ${P.sekme===k?'var(--mavi)':'var(--cizgi)'};border-radius:10px;background:${P.sekme===k?'var(--mavi)':'var(--yuzey2)'};color:${P.sekme===k?'#fff':'var(--murekkep)'};font-weight:${P.sekme===k?'600':'400'}">${et}</button>`;
   $("#icerik").innerHTML = `
@@ -3146,6 +3349,7 @@ async function pYedekYukle(e){
   P.islem = d.transactions || {};
   for(const c of P.musteri){ c.balance = pBakiye(c.id); }
   await Promise.all([pAyarKaydet(), pMusteriKaydetBulut(), pIslemKaydetBulut()]);
+  if(!await ortakBekle([O_MUSTERI,O_ISLEM], 30000)){ alert("Yedek henüz kaydedilemedi. Sağ alttaki uyarıya dokunup tekrar dene, sayfayı kapatma."); return; }
   if(e.target) e.target.value="";
   alert("İçe aktarıldı: "+P.musteri.length+" müşteri.");
   P.yukluMu=true; P.sekme="liste"; puanSayfasi();
@@ -3241,6 +3445,8 @@ async function tdOku(){
     db.from("ayar").select("anahtar,deger").like("anahtar","todo_t_%")
   ]);
   TD.cfg = (c&&c.data&&c.data.deger)? JSON.parse(c.data.deger):{calisanlar:[],sablonlar:[]};
+  if((c&&c.error)||(t&&t.error)) throw (c.error||t.error);
+  TD.t = Date.now();
   TD.gorevler = ((t&&t.data)||[]).map(r=>{try{return JSON.parse(r.deger);}catch(e){return null;}}).filter(Boolean);
 }
 async function tdYaz(g){ await db.from("ayar").upsert({anahtar:"todo_t_"+g.id,deger:JSON.stringify(g),guncelleme:new Date().toISOString()}); }
@@ -3250,7 +3456,10 @@ function tdGec(g){ if(g.durum!=="bekliyor"||!g.tarih)return false; const d=new D
 
 async function todoSayfasi(){
   $("#todoDugme").classList.add("aktif");
-  yukleniyor(); await tdOku();
+  if(TD.t && Date.now()-TD.t < 15000) return tdCiz();
+  return eldenCiz(!!TD.t, tdCiz, tdOku);
+}
+function tdCiz(){
   const bekleyen=TD.gorevler.filter(g=>g.durum==="bekliyor").sort((a,b)=>((a.tarih||"")+(a.saat||"")).localeCompare((b.tarih||"")+(b.saat||"")));
   const onay=TD.gorevler.filter(g=>g.durum==="yapildi").sort((a,b)=>new Date(a.yapilmaZamani)-new Date(b.yapilmaZamani));
   const arsiv=TD.gorevler.filter(g=>g.durum==="arsiv").sort((a,b)=>new Date(b.arsivZamani||0)-new Date(a.arsivZamani||0)).slice(0,80);
@@ -3338,15 +3547,17 @@ window.TD=Object.assign(TD,{
 document.getElementById("todoDugme").addEventListener("click", ()=>{ location.hash="todo"; });
 document.getElementById("primDugme").addEventListener("click", ()=>{ location.href="cihan-eczanesi-prim.html"; });
 async function tdAnaKutu(){
+  const yon=YON;
   try{
     const [c,t]=await Promise.all([db.from("ayar").select("deger").eq("anahtar","todo_cfg").maybeSingle(), db.from("ayar").select("deger").like("anahtar","todo_t_%")]);
     const cfg=(c&&c.data&&c.data.deger)?JSON.parse(c.data.deger):{calisanlar:[]};
     const gorevler=((t&&t.data)||[]).map(r=>{try{return JSON.parse(r.deger);}catch(e){return null;}}).filter(Boolean);
+    if(!c.error && !t.error){ TD.cfg=Object.assign({calisanlar:[],sablonlar:[]},cfg); TD.gorevler=gorevler; TD.t=Date.now(); }
     const bg=new Date(); bg.setHours(0,0,0,0);
     const bugun=gorevler.filter(g=>g.durum==="bekliyor" && g.tarih && (new Date(g.tarih.slice(0,10)+"T00:00:00").getTime()<=bg.getTime()));
-    const ic=document.getElementById("icerik"); if(!ic || !bugun.length) return;
+    const ic=document.getElementById("icerik"); if(!ic || !bugun.length || yon!==YON || document.getElementById("tdAnaKart")) return;
     const kisiAd=id=>{ if(id==="genel")return"Genel"; const k=(cfg.calisanlar||[]).find(x=>x.id===id); return k?k.ad:id; };
-    const kutu=document.createElement("div"); kutu.className="kart";
+    const kutu=document.createElement("div"); kutu.className="kart"; kutu.id="tdAnaKart";
     kutu.style.cssText="margin-bottom:14px;border:1px solid var(--mavi);cursor:pointer";
     kutu.onclick=()=>{ location.hash="todo"; };
     kutu.innerHTML=`<div style="display:flex;justify-content:space-between;align-items:center"><b>✅ Bugünün görevleri</b><span style="background:var(--mavi);color:#fff;padding:1px 9px;border-radius:999px;font-size:13px">${bugun.length}</span></div>`+
@@ -3370,6 +3581,7 @@ async function mumOku(){
   MUM.liste = a?JSON.parse(a.deger):[];
   MUM.sozler = b?JSON.parse(b.deger):[];
   MUM.karaFirma = c?JSON.parse(c.deger):[];
+  MUM.t = Date.now();
 }
 async function mumKaydetListe(){ await ayarYaz("mum_mumessil", JSON.stringify(MUM.liste)); }
 async function mumKaydetSoz(){ await ayarYaz("mum_soz", JSON.stringify(MUM.sozler)); }
@@ -3386,7 +3598,10 @@ function mumTarihMetin(s){ if(!s.hedef) return ""; const bg=mumBugun(); const hd
 /* ---------- liste ---------- */
 async function mumSayfasi(){
   $("#mumDugme").classList.add("aktif");
-  yukleniyor(); await mumOku();
+  if(MUM.t && Date.now()-MUM.t < 15000) return mumCiz();
+  return eldenCiz(!!MUM.t, mumCiz, mumOku);
+}
+function mumCiz(){
   const gec=MUM.sozler.filter(mumGecikti);
   const q=mumNorm(MUM.ara);
   let liste=MUM.liste;
