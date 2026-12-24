@@ -251,6 +251,9 @@ button.lj{cursor:pointer} button.lj:hover{background:var(--hover)}
 .satir:hover{background:var(--hover)}
 .satir.bas{cursor:default;font-size:13px;color:var(--soluk);background:var(--yuzey2)}
 .satir .s{text-align:right;white-space:nowrap}
+.satir.dort{grid-template-columns:1fr repeat(4,minmax(84px,auto))}
+.mevsim{display:flex;flex-wrap:wrap;gap:2px 14px;margin-top:3px;min-height:18px;font-size:12.5px;font-weight:400;color:var(--soluk)}
+.mevsim b{color:var(--murekkep);font-weight:600}
 .satir .ad{font-weight:500;overflow:hidden;text-overflow:ellipsis}
 .satir .kucuk{display:block;font-size:13px;color:var(--soluk);font-weight:400}
 .bos{padding:40px 20px;text-align:center;color:var(--soluk)}
@@ -306,7 +309,7 @@ button.lj{cursor:pointer} button.lj:hover{background:var(--hover)}
   .bilgiler{grid-template-columns:repeat(2,1fr)}
   .is{grid-template-columns:10px 1fr auto;padding:12px 2px}
   .is .tl{grid-column:2 / -1;text-align:left;min-width:0;margin-top:-8px}
-  .satir{grid-template-columns:1fr auto;padding:12px 14px}
+  .satir,.satir.dort{grid-template-columns:1fr auto;padding:12px 14px}
   .satir .s.ek{display:none}
   .marka span{display:none}
   .ust-dugme{padding:9px 10px}
@@ -1259,18 +1262,36 @@ $("#ara").addEventListener("input", e => {
 });
 $("#ara").addEventListener("keydown", e => { if(e.key==="Enter"){ clearTimeout(araZaman); const q=e.target.value; if(araMetni(q).length>=2) { location.hash = "ara/"+encodeURIComponent(q); yonlendir(); } } });
 
+/* Aramada mevsim satışı: son 12 ayın aylık satışından. Yalnız ekranda görünen satırlar için okunur, gün boyu cihazda saklanır. */
+const MEVSIM = [["🌸","İlkbahar",[2,3,4]],["☀️","Yaz",[5,6,7]],["🍂","Sonbahar",[8,9,10]],["❄️","Kış",[11,0,1]]];
+let MV=null, mvSira=[], mvCalisan=0, mvGoz=null, mvT;
+async function mvYukle(){ const g=gunSonra(0); if(MV && MV.g===g) return; const o=await idbOku("mevsim"); if(!(MV && MV.g===g)) MV = o && o.g===g ? o : { g, d:{} }; }
+const mvHtml = b => { const v=MV && MV.d[b]; return v ? MEVSIM.map(([s,ad],i)=>`<span title="${ad}, son 12 ay">${s} ${ad} <b>${sayi(v[i])}</b></span>`).join("") : "&nbsp;"; };
+async function mvIsle(){
+  while(mvCalisan<4 && mvSira.length){ const el=mvSira.shift(), b=el.dataset.mv; if(!el.isConnected) continue; mvCalisan++;
+    (async()=>{ try{ if(!MV.d[b]){ const { data, error } = await db.rpc("urun_aylik",{ p_barkod:b }); if(error || !data) return;
+        const t=[0,0,0,0]; for(const a of data){ const ay=new Date(a.ay).getMonth(); t[MEVSIM.findIndex(m=>m[2].includes(ay))] += Number(a.adet)||0; }
+        MV.d[b]=t; clearTimeout(mvT); mvT=setTimeout(()=>idbYaz("mevsim",MV),800); }
+      if(el.isConnected) el.innerHTML=mvHtml(b); }catch(e){} finally{ mvCalisan--; mvIsle(); } })(); }
+}
+async function mvDoldur(ic){
+  await mvYukle(); if(mvGoz) mvGoz.disconnect(); mvSira=[];
+  mvGoz = new IntersectionObserver(l=>{ for(const x of l) if(x.isIntersecting){ mvGoz.unobserve(x.target); const el=x.target.querySelector("[data-mv]"); if(el) mvSira.push(el); } mvIsle(); }, { rootMargin:"150px" });
+  ic.querySelectorAll("[data-mv]").forEach(el=>{ if(MV.d[el.dataset.mv]) el.innerHTML=mvHtml(el.dataset.mv); else mvGoz.observe(el.closest("[data-barkod]")); });
+}
 function aramaCiz(q, data, bekle, ek){
   const yeni = `
     <div class="liste-ust"><div><h1>“${kacis(q)}”</h1><p>${data.length} ürün bulundu${data.length===60?" (ilk 60)":""}.</p></div></div>
     <button class="da-dugme" type="button" id="daAra">🏷️ Depolarda ara: “${kacis(q)}” <small>elinde olmayanlar dahil, bütün depolarda</small></button>
     <div class="tablo">
-      ${data.length ? `<div class="satir bas"><span>Ürün</span><span class="s ek">Stok</span><span class="s ek">Aylık satış</span><span class="s">PSF</span></div>`
-        + data.map(r=>`<button class="satir" type="button" data-barkod="${kacis(r.barkod)}"><span class="ad">${urunHucre(r)}</span><span class="s ek">${sayi(r.stok)}</span><span class="s ek">${sayi(r.adet_90/3)}</span><span class="s">${tl(r.psf)}</span></button>`).join("")
+      ${data.length ? `<div class="satir bas dort"><span>Ürün</span><span class="s ek">Stok</span><span class="s ek">3 aylık satış</span><span class="s ek">Aylık satış</span><span class="s">PSF</span></div>`
+        + data.map(r=>`<button class="satir dort" type="button" data-barkod="${kacis(r.barkod)}"><span class="ad">${urunHucre(r)}<span class="mevsim" data-mv="${kacis(r.barkod)}">&nbsp;</span></span><span class="s ek">${sayi(r.stok)}</span><span class="s ek">${sayi(r.adet_90)}</span><span class="s ek">${sayi(r.adet_90/3)}</span><span class="s">${tl(r.psf)}</span></button>`).join("")
         : `<div class="bos">${bekle ? "Aranıyor…" : "Bu adla ürün bulunamadı. Adın bir kısmını ya da barkodu yazmayı dene."}</div>`}
     </div>` + (ek||"");
-  const ic = $("#icerik"); if(ic._ara===yeni && ic.querySelector("#daAra")) return;   // aynıysa dokunma
+  const ic = $("#icerik"); if(ic._ara===yeni && ic.querySelector("#daAra")){ if(!bekle) mvDoldur(ic); return; }   // aynıysa dokunma
   ic.innerHTML = yeni; ic._ara = yeni;
   ic.querySelectorAll("[data-barkod]").forEach(b=>b.onclick=()=>location.hash="urun/"+b.dataset.barkod);
+  if(bekle){ if(MV) ic.querySelectorAll("[data-mv]").forEach(el=>{ el.innerHTML=mvHtml(el.dataset.mv); }); } else mvDoldur(ic);   // yazarken yalnız eldekiler, yazma bitince eksikler
   $("#daAra").onclick = ()=>location.hash = "depoara/"+encodeURIComponent(q);
 }
 async function aramaSonucu(q){
