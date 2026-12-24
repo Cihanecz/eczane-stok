@@ -2159,7 +2159,11 @@ function pBakiyeler(){ for(const c of P.musteri) if(P.islem[c.id]) c.balance=pBa
 
 function gunStr(d){ const x=new Date(d); return x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")+"-"+String(x.getDate()).padStart(2,"0"); }
 function gunGoreli(d){ const g = gunFarki(d); if(g===null) return "—"; if(g===0) return "bugün"; if(g===1) return "yarın"; if(g===-1) return "dün"; return g>0 ? g+" gün sonra" : (-g)+" gün geçti"; }
-function telNo(t){ let s = String(t||"").replace(/\D/g,""); if(!s) return ""; if(s.startsWith("0090")) s=s.slice(2); if(s.startsWith("0")) s=s.slice(1); if(s.length===10 && s[0]==="5") s="90"+s; return /^905\d{9}$/.test(s) ? s : ""; }
+/* Yabancı numara: başında + ya da 00 varsa ülke koduyla alınır. İşaretsizse yalnız 12-15 haneli olan kabul edilir (11 hane TC no ya da eksik yazım olabilir). */
+function yabanciTel(t){ const h=String(t||"").trim(); let s=h.replace(/\D/g,""); const acik=h.startsWith("+")||s.startsWith("00"); if(s.startsWith("00")) s=s.slice(2);
+  if(/^(0|90)/.test(s) || /^(\d)\1+$/.test(s)) return ""; return (acik ? /^\d{8,15}$/ : /^[1-46-9]\d{11,14}$/).test(s) ? s : ""; }
+const telYaz = t => /^905\d{9}$/.test(t) ? "+"+t.slice(0,2)+" "+t.slice(2,5)+" "+t.slice(5,8)+" "+t.slice(8) : "+"+t;
+function telNo(t){ let s = String(t||"").replace(/\D/g,""); if(!s) return ""; if(s.startsWith("0090")) s=s.slice(2); if(s.startsWith("0")) s=s.slice(1); if(s.length===10 && s[0]==="5") s="90"+s; return /^905\d{9}$/.test(s) ? s : yabanciTel(t); }
 function hTel(kayit){ const d = H.durum[kayit.p]||{}; return telNo(d.tel) || telNo(kayit.gsm) || telNo(kayit.tel); }
 function hMesajTarihi(p, tip){ const d = H.durum[p]; return d && d["m_"+tip] ? d["m_"+tip] : null; }
 function hYakinMesaj(p, tip){ const t = hMesajTarihi(p, tip); return t && (Date.now()-new Date(t).getTime()) < 10*864e5; }
@@ -2267,10 +2271,10 @@ function hKisiKart(k){
     : `<div class="hilac"><span class="n">${kacis(r.tani||"Rapor")}${r.no?` <span class="hkucuk">· ${kacis(r.no)}</span>`:""}</span>
         <span class="hetk ${gunFarki(r.bit)<0?"kirmizi":"amber"}" title="Rapor bitişi: ${tarih(r.bit)}">rapor ${gunFarki(r.bit)<0?"bitti":"bitiyor"} · ${gunGoreli(r.bit)}</span></div>`).join("");
   return `<div class="hkart ${yakin?"gonderildi":""}" data-p="${k.p}" data-tip="${k.tip}">
-    <div><div class="ad">${kacis(k.h)}${yakin?` <span class="hetk yesil">✓ atıldı</span>`:""}</div><div class="hkucuk">${tel?"+"+tel.slice(0,2)+" "+tel.slice(2,5)+" "+tel.slice(5,8)+" "+tel.slice(8):"telefon yok"}${m?` · mesaj ${tarih(m)}`:""}</div></div>
+    <div><div class="ad">${kacis(k.h)}${yakin?` <span class="hetk yesil">✓ atıldı</span>`:""}</div><div class="hkucuk">${tel?telYaz(tel):"telefon yok"}${m?` · mesaj ${tarih(m)}`:""}</div></div>
     <div class="hdugmeler">${tel
       ? `<button class="wa" type="button" data-wa>${yakin?"Tekrar gönder":"WhatsApp"}</button>`
-      : `<span class="htel"><input type="tel" inputmode="tel" placeholder="05xx xxx xx xx" data-telgir><button class="ikincil" type="button" data-telkaydet>Kaydet</button></span>`}</div>
+      : `<span class="htel"><input type="tel" inputmode="tel" placeholder="05xx… ya da +49…" data-telgir><button class="ikincil" type="button" data-telkaydet>Kaydet</button></span>`}</div>
     <div class="ilaclar">${satirlar}</div></div>`;
 }
 function hBolum(baslik, aciklama, kisiler, not){
@@ -2318,7 +2322,7 @@ function hCiz(){
   document.querySelectorAll("[data-telkaydet]").forEach(b=>b.addEventListener("click", async ()=>{
     const k = bul(b), inp = b.parentElement.querySelector("[data-telgir]"), t = telNo(inp.value);
     if(!t){ inp.focus(); inp.style.borderColor="var(--kirmizi)"; return; }
-    b.disabled = true; try { await hDurumKaydet(k.p, {tel:t}); hCiz(); } catch(e){ b.disabled=false; alert(hataMetni(e)); }
+    b.disabled = true; try { await hDurumKaydet(k.p, {tel:/^905/.test(t)?t:"+"+t}); hCiz(); } catch(e){ b.disabled=false; alert(hataMetni(e)); }
   }));
 }
 // "DELİX ÇENTİKLİ TABLET 5 mg 28 tablet" → "Delix 5 mg"
@@ -2681,7 +2685,7 @@ async function sOlusturFormDb(rec){
     <div class="liste-ust"><div><h1>Sipariş oluştur</h1><p>${kacis(r.ad||"")} · ${kacis(r.rec)} · <span class="hkucuk">işaretli ilaçlar sipariş edilir (stoksuzlar ön-işaretli)</span></p></div></div>
     <div class="hkart"><div class="ilaclar">${satir}</div>
       <div class="alan" style="margin-top:12px"><span>Milliyet (mesaj dili)</span><div class="hcipler" id="sMilCip">${milCip}</div></div><input type="hidden" id="sMil" value="TR">
-      <label class="alan"><span>Telefon (WhatsApp)</span><input id="sTel" type="tel" value="${kacis(r.tel||sTelBul(r.tc,r.ad)||"")}" placeholder="05xx xxx xx xx"></label>
+      <label class="alan"><span>Telefon (WhatsApp)</span><input id="sTel" type="tel" value="${kacis(r.tel||sTelBul(r.tc,r.ad)||"")}" placeholder="05xx… ya da +49…"></label>
       ${sTelBul(r.tc,r.ad)?`<button class="hcip" id="sTelUnut" type="button" style="margin:2px 0 4px;color:#C0552E">🗑️ Kayıtlı numarayı unut</button>`:""}
       ${SODEME_HTML}
       <button class="ana-dugme" id="sOnayla" type="button" style="margin-top:12px">Siparişi oluştur</button></div>`;
@@ -2871,7 +2875,7 @@ async function sOlusturForm(rec){
     <div class="liste-ust"><div><h1>Sipariş oluştur</h1><p>${kacis(r.ad||"")} · ${kacis(r.rec)}</p></div></div>
     <div class="hkart"><div class="ilaclar">${satir}</div>
       <div class="alan" style="margin-top:12px"><span>Milliyet (mesaj dili)</span><div class="hcipler" id="sMilCip">${milCip}</div></div><input type="hidden" id="sMil" value="TR">
-      <label class="alan"><span>Telefon (WhatsApp)</span><input id="sTel" type="tel" value="${kacis(r.tel||sTelBul(r.tc,r.ad)||"")}" placeholder="05xx xxx xx xx"></label>
+      <label class="alan"><span>Telefon (WhatsApp)</span><input id="sTel" type="tel" value="${kacis(r.tel||sTelBul(r.tc,r.ad)||"")}" placeholder="05xx… ya da +49…"></label>
       ${sTelBul(r.tc,r.ad)?`<button class="hcip" id="sTelUnut" type="button" style="margin:2px 0 4px;color:#C0552E">🗑️ Kayıtlı numarayı unut</button>`:""}
       ${SODEME_HTML}
       <button class="ana-dugme" id="sOnayla" type="button" style="margin-top:12px">Siparişi oluştur</button></div>`;
@@ -2969,7 +2973,7 @@ function sEldenForm(){
     <div class="hkart">
       <label class="alan"><span>Hasta adı <span class="hkucuk">(Rx'te kayıtlıysa yazarken çıkar)</span></span><input id="eAd" autocomplete="off" placeholder="Ad Soyad"></label>
       <div id="eAdOne" style="${SONE_STIL}"></div>
-      <label class="alan" style="margin-top:8px"><span>Telefon (WhatsApp)</span><input id="sTel" type="tel" placeholder="05xx xxx xx xx"></label>
+      <label class="alan" style="margin-top:8px"><span>Telefon (WhatsApp)</span><input id="sTel" type="tel" placeholder="05xx… ya da +49…"></label>
       <div class="alan" style="margin-top:10px"><span>Milliyet (mesaj dili)</span><div class="hcipler" id="sMilCip">${milCip}</div></div><input type="hidden" id="sMil" value="TR">
       <div class="alan" style="margin-top:10px"><span>İlaçlar <span class="hkucuk">· fiyat seçince otomatik gelir, değiştirebilirsin</span></span><div id="eIlac">${satir(0)}</div><button class="hcip" id="eEkle" type="button" style="margin-top:6px">+ İlaç ekle</button></div>
       ${SODEME_HTML}
@@ -3052,7 +3056,7 @@ const PUAN_SABLON_TR = {
 };
 const P = { ayar:null, musteri:[], islem:{}, secili:null, ara:"", sekme:"liste", yukluMu:false };
 
-function pTelTemiz(t){ let d=String(t||"").replace(/\D/g,""); if(d.startsWith("90"))return d; if(d.startsWith("0"))return "90"+d.slice(1); if(d.length===10)return "90"+d; return d; }
+function pTelTemiz(t){ if(/^\s*(\+|00)/.test(String(t||""))){ const y=yabanciTel(t); if(y) return y; } let d=String(t||"").replace(/\D/g,"").replace(/^0090/,"90"); if(d.startsWith("90"))return d; if(d.startsWith("0"))return "90"+d.slice(1); if(d.length===10)return "90"+d; return d; }
 function pWaAdres(tel,mesaj){ const n=pTelTemiz(tel), m=encodeURIComponent(mesaj||""); return (P.ayar.config.waMode==="wa") ? `https://wa.me/${n}?text=${m}` : `https://web.whatsapp.com/send?phone=${n}&text=${m}`; }
 function pSablon(s,d){ return String(s||"").replace(/\{(\w+)\}/g,(_,k)=> d[k]!=null?d[k]:""); }
 function pPara(n){ return Number(n||0).toLocaleString("tr-TR",{minimumFractionDigits:2,maximumFractionDigits:2})+" ₺"; }
@@ -3346,7 +3350,7 @@ function pMusteriForm(cid){
       <label style="font-size:13px;color:var(--soluk)">Ad *<input id="fAd" value="${kacis(c.ad||"")}" style="${stil}"></label>
       <label style="font-size:13px;color:var(--soluk)">Soyad<input id="fSoyad" value="${kacis(c.soyad||"")}" style="${stil}"></label>
     </div>
-    <label style="font-size:13px;color:var(--soluk)">Telefon *<input id="fTel" value="${kacis(c.telefon||"")}" placeholder="05xx xxx xx xx" style="${stil}"></label>
+    <label style="font-size:13px;color:var(--soluk)">Telefon *<input id="fTel" value="${kacis(c.telefon||"")}" placeholder="05xx… ya da +49…" style="${stil}"></label>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
       <label style="font-size:13px;color:var(--soluk)">E-posta<input id="fMail" value="${kacis(c.email||"")}" style="${stil}"></label>
       <label style="font-size:13px;color:var(--soluk)">TC (opsiyonel)<input id="fTc" value="${kacis(c.tc||"")}" inputmode="numeric" style="${stil}"></label>
