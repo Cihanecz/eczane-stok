@@ -401,6 +401,14 @@ button.lj{cursor:pointer} button.lj:hover{background:var(--hover)}
 .hcipler{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 14px}
 .hcip{background:var(--yuzey);border:1px solid var(--cizgi);border-radius:999px;padding:6px 12px;cursor:pointer;font-size:14px}
 .hcip.secili{background:var(--yesil-acik);border-color:var(--yesil);color:var(--yesil)}
+#hAra{width:100%;padding:12px 14px;margin:0 0 12px;border:1px solid var(--cizgi);border-radius:12px;background:var(--giris);color:var(--murekkep);font:inherit}
+.h-sekmeler{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px;border-bottom:1px solid var(--cizgi)}
+.h-sekme{background:none;border:0;border-bottom:3px solid transparent;padding:9px 12px;font:inherit;font-size:15px;color:var(--soluk);cursor:pointer}
+.h-sekme.secili{border-color:var(--yesil);color:var(--yesil);font-weight:600}
+.h-alt{font-size:12px;font-weight:600;color:var(--soluk);margin-top:4px}
+.h-uzak summary{cursor:pointer;font-size:12.5px;color:var(--soluk)}
+.h-sonuc{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.h-son{font-size:13px;padding:5px 11px}
 .hbolum{margin:0 0 18px}
 .hbolum>h2{font-size:16px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
 .hbolum>h2 .say{font-size:12px;color:var(--soluk);font-weight:500}
@@ -2035,7 +2043,7 @@ document.addEventListener("click",e=>{ const im=e.target.closest(".ib-resim"); i
    türetilir (PBKDF2-SHA256), veri AES-CBC + HMAC-SHA256 ile şifrelidir.
    Sunucuda sadece okunamaz metin durur.
    ===================================================================== */
-const H = { anahtar:null, veri:null, durum:{}, sablon:null, gorunum:"raporlu", mesaj:"hepsi" };
+const H = { anahtar:null, veri:null, durum:{}, sablon:null, gorunum:"raporlu", mesaj:"hepsi", sekme:"bugun", q:"", goster:40, stokAcik:false, veriG:null };
 const HKONTROL = "ECZANE-STOK-HASTA";
 const HSABLON_VARSAYILAN = {
   ilac: "Merhaba {ad}, {eczane}'nden yazıyoruz. {ilac} için reçete zamanınız geldi, {tarih} tarihinden itibaren yazdırabilirsiniz. Doktorunuza reçetenizi yazdırıp eczanemize uğrayabilirsiniz. İyi günler dileriz 😊",
@@ -2074,7 +2082,7 @@ async function ayarOku(anahtar){ const { data, error } = await db.from("ayar").s
 async function ayarYaz(anahtar, deger){ const { error } = await db.from("ayar").upsert({ anahtar, deger, guncelleme:new Date().toISOString() }); if(error) throw error; }
 function hAnahtarSakla(k){ H.anahtar = k; try{ localStorage.setItem(ANAHTAR("hastaKey"), b64(k)); }catch(e){} }
 function hAnahtarYukle(){ if(H.anahtar) return H.anahtar; try{ const s = localStorage.getItem(ANAHTAR("hastaKey")) || sessionStorage.getItem(ANAHTAR("hastaKey")); if(s) H.anahtar = unb64(s); }catch(e){} return H.anahtar; }
-function hUnut(){ S.yuklu = false; H.anahtar = null; H.veri = null; H.durum = {}; try{ localStorage.removeItem(ANAHTAR("hastaKey")); sessionStorage.removeItem(ANAHTAR("hastaKey")); }catch(e){} $("#hastaRozet").classList.add("gizli"); }
+function hUnut(){ S.yuklu = false; H.anahtar = null; H.veri = null; H.veriG = null; H.q = ""; H_IDX = null; H_KART = new Map(); if(!kirli(O_DURUM)){ H.durum = {}; O_DURUM.baz = null; } try{ localStorage.removeItem(ANAHTAR("hastaKey")); sessionStorage.removeItem(ANAHTAR("hastaKey")); }catch(e){} $("#hastaRozet").classList.add("gizli"); }
 // Otomatik anahtar: hasta anahtarı Supabase'de (RLS ile sadece giriş yapan okur) saklanır,
 // böylece Hastalar/Sipariş hasta şifresi SORMADAN açılır. Veri yine şifreli + login arkasında.
 async function hOtoYukle(){
@@ -2152,6 +2160,8 @@ const O_ADAY = ortak({ ad:"sgk_aday", sifreli:true, al:()=>((S.aday&&S.aday.list
   coz:v=>{ v=v||{}; S.aday=S.aday||{sonZaman:null,liste:[]}; if(v.sonZaman && (!S.aday.sonZaman || v.sonZaman>S.aday.sonZaman)) S.aday.sonZaman=v.sonZaman; return (v.liste||[]).filter(x=>x && x.rec).map(x=>({ id:x.rec, x })); }, paket:()=>S.aday });
 const O_GIZLI = ortak({ ad:"sgk_eksik_gizli", sifreli:true, al:()=>(S.eksikGizli||[]).map(r=>({ id:r })), koy:l=>{ S.eksikGizli=l.map(x=>x.id); }, coz:l=>(l||[]).map(r=>({ id:r })), paket:()=>S.eksikGizli||[] });
 const O_TEL = ortak({ ad:"siparis_tel", sifreli:true, al:()=>Object.entries(S.tel||{}).map(([id,v])=>({ id, v })), koy:l=>{ S.tel=Object.fromEntries(l.map(x=>[x.id,x.v])); }, coz:o=>Object.entries(o||{}).map(([id,v])=>({ id, v })), paket:()=>S.tel||{} });
+const O_DURUM = ortak({ ad:"hasta_durum", sifreli:true, al:()=>hDuz(H.durum), koy:l=>{ const y={}; for(const x of l){ const [p,a]=x.id.split("\t"); (y[p]=y[p]||{})[a]=x.v; } H.durum=y; }, coz:o=>hDuz(o), paket:()=>H.durum });
+function hDuz(o){ return Object.entries(o||{}).flatMap(([p,d])=>Object.entries(d||{}).map(([a,v])=>({ id:p+"\t"+a, v }))); }
 const O_MUSTERI = ortak({ ad:"puan_musteri", al:()=>P.musteri, koy:l=>{ P.musteri=l; pBakiyeler(); }, coz:l=>l||[], paket:()=>P.musteri });
 const pDuz = o => Object.entries(o||{}).flatMap(([cid,l])=>(l||[]).map(x=>({ id:cid+"|"+(x.id||JSON.stringify(x)), cid, x })));
 const O_ISLEM = ortak({ ad:"puan_islem", al:()=>pDuz(P.islem), koy:l=>{ const y={}; for(const t of l) (y[t.cid]=y[t.cid]||[]).push(t.x); P.islem=y; pBakiyeler(); }, coz:pDuz, paket:()=>P.islem });
@@ -2168,27 +2178,29 @@ function hTel(kayit){ const d = H.durum[kayit.p]||{}; return telNo(d.tel) || tel
 function hMesajTarihi(p, tip){ const d = H.durum[p]; return d && d["m_"+tip] ? d["m_"+tip] : null; }
 function hYakinMesaj(p, tip){ const t = hMesajTarihi(p, tip); return t && (Date.now()-new Date(t).getTime()) < 10*864e5; }
 
-async function hDurumKaydet(p, degisim){
-  // en güncel durumu oku, birleştir, şifreleyip yaz (başka bilgisayardaki işaretler kaybolmasın)
-  try { const d = await ayarOku("hasta_durum"); if(d) H.durum = JSON.parse(await hCoz(H.anahtar, d.deger)); } catch(e){}
-  H.durum[p] = Object.assign({}, H.durum[p]||{}, degisim);
-  await ayarYaz("hasta_durum", await hSifrele(H.anahtar, JSON.stringify(H.durum)));
+function hDurumKaydet(p, degisim){   // ekranda hemen, sunucuya arkadan; başka bilgisayardaki işaretlerle birleştirilir
+  const d = Object.assign({}, H.durum[p]||{}); for(const a in degisim){ if(degisim[a]==null) delete d[a]; else d[a]=degisim[a]; }
+  H.durum[p] = d; return arkadaKaydet(O_DURUM);
 }
 
 async function hastaSayfasi(){
   $("#hastaDugme").classList.add("aktif");
   if(!H.sablon) H.sablon = Object.assign({}, HSABLON_VARSAYILAN);
-  return eldenCiz(!!(hAnahtarYukle() && H.veri), hCiz, async eski=>{
+  const yon = YON, hazir = !!(hAnahtarYukle() && H.veri), eski = () => yon!==YON;
+  if(hazir){ SESSIZ_CIZ=true; hCiz(); } else yukleniyor();
+  try {
+    const an = ortakAn(), once = hazir && JSON.stringify([H.durum,H.sablon]), vOnce = H.veri;
     const [tuz, kont, l, d, s] = await Promise.all(["hasta_tuz","hasta_kontrol","hasta_liste","hasta_durum","hasta_mesaj"].map(ayarOku));
-    if(eski()) return false;
-    if(!tuz || !kont){ hSifreBelirle(); return false; }
-    const anahtar = await hAnahtarHazirla(kont.deger); if(eski()) return false;
-    if(!anahtar){ hSifreSor(tuz.deger, kont.deger); return false; }
-    H.veri = l ? JSON.parse(await hCoz(H.anahtar, l.deger)) : null;
-    H.durum = d ? JSON.parse(await hCoz(H.anahtar, d.deger)) : {};
+    if(eski()) return;
+    if(!tuz || !kont) return hSifreBelirle();
+    const anahtar = await hAnahtarHazirla(kont.deger); if(eski()) return;
+    if(!anahtar) return hSifreSor(tuz.deger, kont.deger);
+    await hVeriAl(l); await ortakTazele(O_DURUM, d, an, H.anahtar); if(eski()) return;
     H.sablon = Object.assign({}, HSABLON_VARSAYILAN, s ? JSON.parse(s.deger) : {});
-  });
+    if(!hazir) hCiz(); else if($("#hListe") && (H.veri!==vOnce || JSON.stringify([H.durum,H.sablon])!==once)){ const a=document.activeElement; if(a && a.matches("[data-telgir]") && a.value) return; hCiz(); }
+  } catch(e){ if(!eski() && !hazir) hataGoster(e); }
 }
+async function hVeriAl(l){ if(!l){ H.veri=null; H.veriG=null; return; } if(H.veri && l.guncelleme && H.veriG===l.guncelleme) return; H.veri = JSON.parse(await hCoz(H.anahtar, l.deger)); H.veriG = l.guncelleme||null; }
 function hSifreFormu(baslik, aciklama, iki, dugme){
   return `<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
     <div class="liste-ust"><div><h1>Hastalar</h1><p>Reçete zamanı gelen ve raporu biten hastalar</p></div></div>
@@ -2228,25 +2240,33 @@ function hSifreSor(tuz, kont){
   });
 }
 
-function hGruplar(){
-  const V = H.veri || {ilac:[], rapor:[]};
-  const raporsuz = H.gorunum==="raporsuz";
-  const filtre = r => raporsuz ? r.tur==="S" : r.tur==="R";
-  const mesajGec = (l, tip) => H.mesaj==="bekleyen" ? l.filter(k=>!hYakinMesaj(k.p,tip))
-                            : H.mesaj==="atildi"   ? l.filter(k=>hYakinMesaj(k.p,tip)) : l;
-  const kisiler = (satirlar, tip) => { const m = new Map();
-    for(const r of satirlar){ if(!m.has(r.p)) m.set(r.p, {p:r.p, h:r.h, gsm:r.gsm, tel:r.tel, tip, satir:[]}); m.get(r.p).satir.push(r); }
-    return mesajGec([...m.values()], tip); };
-  const ilac = (V.ilac||[]).filter(r=>r.yaz && filtre(r));
-  const g = d => gunFarki(d);
-  return {
-    bugun:  kisiler(ilac.filter(r=>g(r.yaz)<=0 && g(r.yaz)>=-7).sort((a,b)=>a.yaz<b.yaz?-1:1), "ilac"),
-    hafta:  kisiler(ilac.filter(r=>g(r.yaz)>0 && g(r.yaz)<=7).sort((a,b)=>a.yaz<b.yaz?-1:1), "ilac"),
-    gecen:  kisiler(ilac.filter(r=>g(r.yaz)<-7).sort((a,b)=>a.yaz>b.yaz?-1:1), "ilac"),
-    rapor:  raporsuz ? [] : kisiler((V.rapor||[]).filter(r=>r.bit && g(r.bit)>=-7 && g(r.bit)<=30 && !hDevamVar(r)).sort((a,b)=>a.bit<b.bit?-1:1), "rapor"),
-    devam:  raporsuz ? 0 : new Set((V.rapor||[]).filter(r=>r.bit && g(r.bit)>=-7 && g(r.bit)<=30 && hDevamVar(r)).map(r=>r.p)).size,
-    stok:   hStokUyari(ilac.filter(r=>g(r.yaz)<=7 && g(r.yaz)>=-7))
-  };
+/* Raporlu / raporsuz hastalar. Her hasta TEK kartta ve tek sekmede durur: bugün günü gelen ilacı varsa Bugün,
+   yoksa son 7 günde geçmişi varsa Geçmiş, yoksa 7 gün içinde geleni varsa Gelecek, yoksa daha eskisi varsa Eski. */
+const H_SEKME = [["bugun","Bugün"],["gecmis","Geçmiş · 1-7 gün"],["gelecek","Gelecek · 1-7 gün"],["rapor","Raporu bitecek"],["eski","Daha eski"]];
+const H_BOS = { bugun:"Bugün günü gelen hasta yok.", gecmis:"Son 7 günde günü geçmiş hasta yok.", gelecek:"Önümüzdeki 7 günde günü gelecek hasta yok.", rapor:"Önümüzdeki 30 günde raporu biten hasta yok.", eski:"Günü 7 günden fazla geçmiş hasta yok." };
+let H_IDX = null;
+function hIdx(){   // veri ya da gün değişmedikçe yeniden kurulmaz
+  const gun = gunStr(new Date()); if(H_IDX && H_IDX.v===H.veri && H_IDX.gun===gun) return H_IDX;
+  const V = H.veri || {}, ilac = (V.ilac||[]).filter(r=>r.yaz).map(r=>({ r, g:gunFarki(r.yaz) })).sort((a,b)=>a.g-b.g);
+  const hepsi = new Map(); for(const x of ilac){ const r=x.r; let k=hepsi.get(r.p); if(!k) hepsi.set(r.p, k={ p:r.p, h:r.h, gsm:r.gsm, tel:r.tel, l:[] }); k.l.push(x); }
+  const kur = tur => { const S = { bugun:[], gecmis:[], gelecek:[], eski:[], ileri:[] };
+    for(const k of hepsi.values()){ const b = tur ? k.l.filter(x=>x.r.tur===tur) : k.l; if(!b.length) continue;
+      const var_ = f => b.some(x=>f(x.g));
+      const s = var_(g=>g===0) ? "bugun" : var_(g=>g<0&&g>=-7) ? "gecmis" : var_(g=>g>0&&g<=7) ? "gelecek" : var_(g=>g<-7) ? "eski" : "ileri";
+      const ait = { bugun:g=>g<=0&&g>=-7, gecmis:g=>g<0&&g>=-7, gelecek:g=>g>0&&g<=7, eski:g=>g<-7, ileri:g=>g>7 }[s];   // WhatsApp mesajına giren ilaçlar
+      const m = b.filter(x=>ait(x.g)), yakin = s==="gecmis"||s==="eski" ? m[m.length-1].g : m[0].g;
+      S[s].push({ p:k.p, h:k.h, gsm:k.gsm, tel:k.tel, tip:"ilac", satir:m.map(x=>x.r), l:k.l, sira:s==="bugun"?0:Math.abs(yakin) }); }
+    for(const s in S) S[s].sort((a,b)=>a.sira-b.sira || String(a.h).localeCompare(String(b.h),"tr"));
+    S.stok = hStokUyari(ilac.filter(x=>x.r.tur===tur && x.g<=7 && x.g>=-7).map(x=>x.r)); return S; };
+  const rapKur = l => { const m=new Map(); for(const r of l){ if(!m.has(r.p)) m.set(r.p,{ p:r.p, h:r.h, gsm:r.gsm, tel:r.tel, tip:"rapor", satir:[] }); m.get(r.p).satir.push(r); } return [...m.values()]; };
+  const rap = (V.rapor||[]).filter(r=>r.bit).sort((a,b)=>a.bit<b.bit?-1:1), yakinR = r => { const g=gunFarki(r.bit); return g>=-7 && g<=30; };
+  const X = { v:H.veri, gun, R:kur("R"), S:kur("S"), rapor:rapKur(rap.filter(r=>yakinR(r) && !hDevamVar(r))), devam:new Set(rap.filter(r=>yakinR(r) && hDevamVar(r)).map(r=>r.p)).size };
+  const T = kur(null), rakam = k => [k.gsm,k.tel].map(t=>String(t||"").replace(/\D/g,"")).join(" ");
+  X.ara = [...T.bugun,...T.gecmis,...T.gelecek,...T.eski,...T.ileri].map(k=>({ k, ad:araMetni(k.h), diger:rakam(k)+" "+k.l.map(x=>araMetni(x.r.ilac)).join(" ") }))
+    .concat(rapKur(rap.filter(r=>!hDevamVar(r))).map(k=>({ k, ad:araMetni(k.h), diger:rakam(k) })));
+  X.ilacP = new Map(); for(const k of hepsi.values()){ const a=hAdNorm(k.h); X.ilacP.set(a,[...(X.ilacP.get(a)||[]),k.p]); }
+  X.rapP = new Map(); for(const r of rap) X.rapP.set(hAdNorm(r.h), r.p);
+  return H_IDX = X;
 }
 // Rx "Uyarı" sütunu: yeni raporu olmayanlarda "Devam raporu yoktur!" yazar; boşsa devam raporu var demektir
 function hDevamVar(r){ return typeof r.uyari === "string" && !/devam raporu yok/i.test(r.uyari); }
@@ -2255,75 +2275,111 @@ function hStokUyari(satirlar){
   for(const r of satirlar){ const k=r.ilac; if(!m.has(k)) m.set(k,{ilac:k, hasta:new Set(), stok:r.stok}); m.get(k).hasta.add(r.p); }
   return [...m.values()].map(x=>({ilac:x.ilac, hasta:x.hasta.size, stok:Number(x.stok||0)})).filter(x=>x.stok < x.hasta).sort((a,b)=>(b.hasta-b.stok)-(a.hasta-a.stok));
 }
+// görüşme sonucu: s_ilac / s_rapor = "gelecek|zaman" ya da "almis|zaman" (mesaj işareti gibi 10 gün geçerli) · aramayin = kalıcı
+function hSonuc(k){ const s=(H.durum[k.p]||{})["s_"+k.tip]; if(!s) return ""; const [a,z]=String(s).split("|"); return Date.now()-new Date(z).getTime() < 10*864e5 ? a : ""; }
+const hAramaz = k => !!(H.durum[k.p]||{}).aramayin;
+const hBekler = k => !hYakinMesaj(k.p,k.tip) && !hSonuc(k) && !hAramaz(k);
+function hAramayinYaz(k){   // rapor listesi hastayı ayrı kimlikle tutar: aynı kişinin iki kaydı birlikte işaretlenir
+  const X=hIdx(), ad=hAdNorm(k.h), v=hAramaz(k)?null:new Date().toISOString(), l=new Set([k.p]), ip=X.ilacP.get(ad)||[];
+  if(k.tip==="ilac"){ if(ip.length===1 && X.rapP.has(ad)) l.add(X.rapP.get(ad)); } else if(ip.length===1) l.add(ip[0]);
+  for(const p of l) hDurumKaydet(p,{ aramayin:v });
+}
 function hRozetGuncelle(){
   if(!H.veri){ $("#hastaRozet").classList.add("gizli"); return; }
-  const sg = H.gorunum, sm = H.mesaj; H.gorunum = "raporlu"; H.mesaj = "bekleyen";
-  const n = hGruplar().bugun.length; H.gorunum = sg; H.mesaj = sm;
-  const r = $("#hastaRozet"); r.textContent = n; r.title = "Bugün sırası gelmiş, mesaj bekleyen raporlu hasta"; r.classList.toggle("gizli", !n);
+  const n = hIdx().R.bugun.filter(hBekler).length;
+  const r = $("#hastaRozet"); r.textContent = n; r.title = "Bugün günü gelen, bekleyen raporlu hasta"; r.classList.toggle("gizli", !n);
 }
+const hGunYaz = g => g===0?"bugün":g===1?"yarın":g===-1?"dün":g>0?g+" gün sonra":(-g)+" gün önce";
 function hKisiKart(k){
-  const tel = hTel(k), m = hMesajTarihi(k.p, k.tip), yakin = hYakinMesaj(k.p, k.tip);
-  const satirlar = k.satir.map(r => k.tip==="ilac"
-    ? `<div class="hilac"><span class="n">${kacis(r.ilac)}${r.tur==="S"?' <span class="hetk">raporsuz</span>':""}</span>
-        <span class="hetk ${gunFarki(r.yaz)<0?"amber":""}" title="Yazdırılabilir: ${tarih(r.yaz)}">${gunGoreli(r.yaz)}</span>
+  const tel = hTel(k), m = hMesajTarihi(k.p, k.tip), yakin = hYakinMesaj(k.p, k.tip), son = hSonuc(k), ara = hAramaz(k), rapor = k.tip==="rapor";
+  const ilacSatir = ({r,g}) => `<div class="hilac"><span class="n">${kacis(r.ilac)}${r.tur==="S"?' <span class="hetk">raporsuz</span>':""}</span>
+        <span class="hetk ${g===0?"yesil":g<0?"amber":""}" title="Yazdırılabilir: ${tarih(r.yaz)}">${hGunYaz(g)}</span>
         ${r.stok==null?"":`<span class="hetk ${Number(r.stok)>0?"yesil":"kirmizi"}">${Number(r.stok)>0?"stokta "+sayi(r.stok):"stokta yok"}</span>`}
-        ${(String(r.ara||"").toUpperCase().startsWith("E")||/arand/i.test(r.ara||""))?'<span class="hetk">Rx: arandı</span>':""}</div>`
-    : `<div class="hilac"><span class="n">${kacis(r.tani||"Rapor")}${r.no?` <span class="hkucuk">· ${kacis(r.no)}</span>`:""}</span>
+        ${(String(r.ara||"").toUpperCase().startsWith("E")||/arand/i.test(r.ara||""))?'<span class="hetk">Rx: arandı</span>':""}</div>`;
+  let satirlar;
+  if(rapor) satirlar = k.satir.map(r=>`<div class="hilac"><span class="n">${kacis(r.tani||"Rapor")}${r.no?` <span class="hkucuk">· ${kacis(r.no)}</span>`:""}</span>
         <span class="hetk ${gunFarki(r.bit)<0?"kirmizi":"amber"}" title="Rapor bitişi: ${tarih(r.bit)}">rapor ${gunFarki(r.bit)<0?"bitti":"bitiyor"} · ${gunGoreli(r.bit)}</span></div>`).join("");
-  return `<div class="hkart ${yakin?"gonderildi":""}" data-p="${k.p}" data-tip="${k.tip}">
-    <div><div class="ad">${kacis(k.h)}${yakin?` <span class="hetk yesil">✓ atıldı</span>`:""}</div><div class="hkucuk">${tel?telYaz(tel):"telefon yok"}${m?` · mesaj ${tarih(m)}`:""}</div></div>
-    <div class="hdugmeler">${tel
+  else {
+    const bol = (ad,f) => { const l=k.l.filter(x=>f(x.g)); return l.length ? `<div class="h-alt">${ad}</div>`+l.map(ilacSatir).join("") : ""; };
+    const uzak = k.l.filter(x=>Math.abs(x.g)>7);
+    satirlar = bol("Bugün",g=>g===0) + bol("Günü geçmiş",g=>g<0&&g>=-7) + bol("Gelecek",g=>g>0&&g<=7)
+      + (uzak.length ? (uzak.length===k.l.length ? uzak.map(ilacSatir).join("") : `<details class="h-uzak"><summary>7 günden uzak ${uzak.length} ilacı daha</summary>${uzak.map(ilacSatir).join("")}</details>`) : "");
+  }
+  const dug = (a,ad,acik) => `<button class="hcip h-son ${acik?"secili":""}" type="button" data-son="${a}" aria-pressed="${!!acik}">${ad}</button>`;
+  return `<div class="hkart ${yakin||son||ara?"gonderildi":""}" data-p="${kacis(k.p)}" data-tip="${k.tip}">
+    <div><div class="ad">${kacis(k.h)}${rapor&&H.q?' <span class="hetk">rapor</span>':""}${yakin?` <span class="hetk yesil">✓ atıldı</span>`:""}${ara?' <span class="hetk kirmizi">aramayın</span>':""}</div><div class="hkucuk">${tel?telYaz(tel):"telefon yok"}${m?` · mesaj ${tarih(m)}`:""}</div></div>
+    <div class="hdugmeler">${ara ? "" : tel
       ? `<button class="wa" type="button" data-wa>${yakin?"Tekrar gönder":"WhatsApp"}</button>`
       : `<span class="htel"><input type="tel" inputmode="tel" placeholder="05xx… ya da +49…" data-telgir><button class="ikincil" type="button" data-telkaydet>Kaydet</button></span>`}</div>
-    <div class="ilaclar">${satirlar}</div></div>`;
+    <div class="ilaclar">${satirlar}</div>
+    <div class="h-sonuc">${dug("gelecek",rapor?"🕒 Yeniletecek":"🕒 Gelecek",son==="gelecek")}${dug("almis",rapor?"✅ Yeniletmiş":"✅ Almış",son==="almis")}${dug("aramayin","🚫 Aramayın",ara)}</div></div>`;
 }
-function hBolum(baslik, aciklama, kisiler, not){
-  return `<section class="hbolum"><h2>${baslik} <span class="say">${kisiler.length} hasta</span></h2>
-    ${kisiler.length ? kisiler.map(hKisiKart).join("") : `<div class="bilgi-not">${aciklama}</div>`}${not?`<div class="bilgi-not" style="margin-top:6px">${not}</div>`:""}</section>`;
+let H_KART = new Map(), H_GOZ = null;
+function hListe(){   // ekranda gösterilecek hastalar
+  const X = hIdx(), q = araMetni(H.q||"");
+  if(q.length>=2){ const w=q.split(/\s+/).map(x=>/^0\d{3,}$/.test(x)?x.slice(1):x), once=[], sonra=[];
+    for(const x of X.ara){ const kt=(H.durum[x.k.p]||{}).tel||""; if(w.every(a=>x.ad.includes(a))) once.push(x.k); else if(w.every(a=>x.ad.includes(a)||x.diger.includes(a)||kt.includes(a))) sonra.push(x.k); }
+    return once.concat(sonra); }
+  return hSekmeListe(H.sekme).filter(hSuz);
+}
+const hSekmeListe = s => { const X=hIdx(), rs=H.gorunum==="raporsuz"; return s==="rapor" ? (rs?[]:X.rapor) : X[rs?"S":"R"][s]; };
+const hSuz = k => H.mesaj==="bekleyen" ? hBekler(k) : H.mesaj==="atildi" ? hYakinMesaj(k.p,k.tip) : H.mesaj==="sonuc" ? !!(hSonuc(k)||hAramaz(k)) : true;
+function hSiradakiler(){ const X=hIdx(), B=X[H.gorunum==="raporsuz"?"S":"R"]; return [...B.bugun, ...B.gecmis, ...(H.gorunum==="raporsuz"?[]:X.rapor.filter(k=>gunFarki(k.satir[0].bit)<=14))].filter(k=>hBekler(k) && hTel(k)); }
+function hListeCiz(bastan){
+  const kap=$("#hListe"); if(!kap) return; if(bastan) H.goster=40;
+  const l=hListe(), aramada=araMetni(H.q||"").length>=2; H_KART=new Map(l.map(k=>[k.p+"|"+k.tip,k])); if(H_GOZ) H_GOZ.disconnect();
+  const X=hIdx(), not = !aramada && H.sekme==="rapor" && X.devam ? `<div class="bilgi-not" style="margin-top:6px">Raporu bitip <b>yeni raporu zaten çıkmış</b> ${X.devam} hasta listede gösterilmiyor.</div>` : "";
+  kap.innerHTML = (aramada?`<div class="hkucuk" style="margin:0 0 8px">${l.length} sonuç · bütün listelerde arandı</div>`:"")
+    + (l.length ? l.slice(0,H.goster).map(hKisiKart).join("") : `<div class="bilgi-not">${aramada?"Listelerde böyle bir hasta yok. Burada yalnız reçete günü ya da raporu takip edilen hastalar aranır.":H.mesaj!=="hepsi"?"Bu süzgeçte hasta yok.":H_BOS[H.sekme]}</div>`) + not + `<div id="hSon"></div>`;
+  if(l.length<=H.goster) return;
+  H_GOZ = new IntersectionObserver(g=>{ if(!g.some(x=>x.isIntersecting)) return; const son=$("#hSon"); if(!son) return; const bas=H.goster; H.goster+=40;
+    son.insertAdjacentHTML("beforebegin", l.slice(bas,H.goster).map(hKisiKart).join("")); H_GOZ.unobserve(son); if(l.length>H.goster) H_GOZ.observe(son); }, { rootMargin:"900px" });
+  H_GOZ.observe($("#hSon"));
+}
+function hUstCiz(){
+  const X=hIdx(), rs=H.gorunum==="raporsuz", B=X[rs?"S":"R"], aramada=araMetni(H.q||"").length>=2;
+  const tum=[...B.bugun,...B.gecmis,...B.gelecek,...B.eski,...(rs?[]:X.rapor)], bekN=tum.filter(hBekler).length, atlN=tum.filter(k=>hYakinMesaj(k.p,k.tip)).length, sonN=tum.filter(k=>hSonuc(k)||hAramaz(k)).length;
+  const D=X.S, rsN=D.bugun.length+D.gecmis.length+D.gelecek.length+D.eski.length, sirada=hSiradakiler().length;
+  $("#hBaslik").innerHTML = `Hastalar <span style="font-size:15px;font-weight:500;color:var(--soluk)">· ${rs?"raporsuzlar":"raporlular"}</span>`;
+  $("#hBilgi").innerHTML = H.veri ? "Son güncelleme: "+tarihSaat(H.veri.zaman)+` · <b>${bekN}</b> bekliyor · ${atlN} atıldı` : "Henüz veri gelmedi. Toplayıcı bir sonraki çalışmasında listeyi getirecek.";
+  const sd=$("#hSiradaki"); sd.textContent=`WhatsApp sırası: ${sirada} hasta`; sd.style.display=sirada?"":"none";
+  const cip=(v,ad,n)=>`<button class="hcip ${H.mesaj===v?"secili":""}" type="button" data-mesaj="${v}" aria-pressed="${H.mesaj===v}">${ad} <b>${n}</b></button>`;
+  $("#hCip").innerHTML = cip("bekleyen","🟠 Bekleyen",bekN)+cip("atildi","✅ Atıldı",atlN)
+    + `<button class="hcip ${H.stokAcik?"secili":""}" type="button" data-stok aria-expanded="${!!H.stokAcik}" ${B.stok.length?'style="border-color:var(--kirmizi);color:var(--kirmizi)"':""}>📦 Stok uyarısı <b>${B.stok.length}</b> ${H.stokAcik?"▴":"▾"}</button>`
+    + cip("sonuc","☑️ Sonuçlanan",sonN) + `<button class="hcip" type="button" data-gorunum style="margin-left:auto;${rs?"background:var(--yesil-acik);border-color:var(--yesil);color:var(--yesil)":"color:var(--soluk)"}">${rs?"← Raporlulara dön":`Raporsuz <b>${rsN}</b>`}</button>`;
+  $("#hStok").innerHTML = !H.stokAcik ? "" : `<div class="kart huyari" style="margin-bottom:14px"><div class="kart-bas"><h2>⚠ Stok uyarısı</h2><small>son 7 gün ve önümüzdeki 7 gün</small></div>${B.stok.length?`<ul style="margin:0;padding-left:18px">${B.stok.map(s=>`<li><b>${kacis(s.ilac)}</b>: ${s.hasta} hasta, stokta ${s.stok>0?sayi(s.stok):"yok"}</li>`).join("")}</ul>`:'<div class="hkucuk">Eksik görünen ilaç yok.</div>'}</div>`;
+  $("#hSekme").innerHTML = H_SEKME.filter(s=>!(rs&&s[0]==="rapor")).map(([s,ad])=>`<button type="button" class="h-sekme ${!aramada&&H.sekme===s?"secili":""}" data-sekme="${s}" aria-pressed="${!aramada&&H.sekme===s}">${ad} <b>${hSekmeListe(s).filter(hSuz).length}</b></button>`).join("");
 }
 function hCiz(){
-  const G = hGruplar(); hRozetGuncelle();
-  // çip sayıları: bekleyen / atıldı (mevcut görünümde), bir de raporsuz toplamı
-  const sm0=H.mesaj; H.mesaj="hepsi"; const GH=hGruplar(); H.mesaj=sm0;
-  const tumK = [...GH.bugun,...GH.hafta,...GH.gecen,...GH.rapor];
-  const bekN = tumK.filter(k=>!hYakinMesaj(k.p,k.tip)).length;
-  const atlN = tumK.filter(k=>hYakinMesaj(k.p,k.tip)).length;
-  const sg0=H.gorunum; H.gorunum="raporsuz"; H.mesaj="hepsi"; const GR=hGruplar(); H.gorunum=sg0; H.mesaj=sm0;
-  const raporsuzN = new Set([...GR.bugun,...GR.hafta,...GR.gecen].map(k=>k.p)).size;
-  const sirada = [...G.bugun, ...G.rapor.filter(k=>gunFarki(k.satir[0].bit)<=14)].filter(k=>!hYakinMesaj(k.p,k.tip) && hTel(k));
-  $("#icerik").innerHTML = `
+  hRozetGuncelle();
+  if(!$("#hListe")){
+    $("#icerik").innerHTML = `<div id="hKok">
     <button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
-    <div class="liste-ust">
-      <div><h1>Hastalar${H.gorunum==="raporsuz"?' <span style="font-size:15px;font-weight:500;color:var(--soluk)">· raporsuzlar</span>':""}</h1>
-        <p class="hkucuk">${H.veri ? "Son güncelleme: "+tarihSaat(H.veri.zaman)+` · <b>${bekN}</b> bekliyor · ${atlN} atıldı` : "Henüz veri gelmedi. Toplayıcı bir sonraki çalışmasında listeyi getirecek."}</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${sirada.length?`<button class="wa" type="button" id="hSiradaki" title="Telefonu kayıtlı ve henüz mesaj atılmamış hastalar">WhatsApp sırası: ${sirada.length} hasta</button>`:""}
-        <button class="ikincil" type="button" id="hSablon">Mesaj metni</button>
-        <button class="ikincil" type="button" id="hKilitle">🔒 Kilitle</button>
-      </div>
-    </div>
-    <div class="hcipler">
-      <button class="hcip ${H.mesaj==="bekleyen"?"secili":""}" type="button" data-mesaj="bekleyen">🟠 Bekleyen <b>${bekN}</b></button>
-      <button class="hcip ${H.mesaj==="atildi"?"secili":""}" type="button" data-mesaj="atildi">✅ Atıldı <b>${atlN}</b></button>
-      <button class="hcip" type="button" data-gorunum="1" style="margin-left:auto;${H.gorunum==="raporsuz"?"background:var(--yesil-acik);border-color:var(--yesil);color:var(--yesil)":"color:var(--soluk)"}">${H.gorunum==="raporsuz"?"← Raporlulara dön":`Raporsuz <b>${raporsuzN}</b>`}</button></div>
-    ${G.stok.length?`<div class="kart huyari hbolum"><div class="kart-bas"><h2>⚠ Stok uyarısı</h2><small>önümüzdeki 7 gün</small></div><ul style="margin:0;padding-left:18px">
-      ${G.stok.slice(0,12).map(s=>`<li><b>${kacis(s.ilac)}</b>: ${s.hasta} hastanın günü geliyor, stokta ${s.stok>0?sayi(s.stok):"yok"}</li>`).join("")}</ul>${G.stok.length>12?`<div class="hkucuk" style="margin-top:6px">+${G.stok.length-12} ilaç daha</div>`:""}</div>`:""}
-    ${hBolum("Bugün reçetesi yazdırılabilecekler","Bugün reçete zamanı gelen hasta yok.", G.bugun)}
-    ${hBolum("Bu hafta gelecekler","Önümüzdeki 7 günde reçete zamanı gelen hasta yok.", G.hafta)}
-    ${hBolum("Raporu bitecekler","Önümüzdeki 30 günde raporu biten hasta yok.", G.rapor, G.devam?`Raporu bitip <b>yeni raporu zaten çıkmış</b> ${G.devam} hasta listede gösterilmiyor.`:"")}
-    ${hBolum("Günü geçmiş, gelmeyenler","Günü 7 günden fazla geçmiş hasta yok.", G.gecen)}`;
-  document.querySelectorAll("[data-mesaj]").forEach(b=>b.addEventListener("click",()=>{ const v=b.dataset.mesaj; H.mesaj = H.mesaj===v?"hepsi":v; hCiz(); }));
-  { const rg=document.querySelector("[data-gorunum]"); if(rg) rg.addEventListener("click",()=>{ H.gorunum = H.gorunum==="raporsuz"?"raporlu":"raporsuz"; H.mesaj="hepsi"; hCiz(); }); }
-  $("#hKilitle").addEventListener("click",()=>{ hUnut(); location.hash=""; });
-  $("#hSablon").addEventListener("click", hSablonDuzenle);
-  const sd = $("#hSiradaki"); if(sd) sd.addEventListener("click",()=>hMesajAt(sirada[0]));
-  const bul = el => { const kart = el.closest(".hkart"); const tum = [...G.bugun,...G.hafta,...G.gecen,...G.rapor]; return tum.find(k=>k.p===kart.dataset.p && k.tip===kart.dataset.tip); };
-  document.querySelectorAll("[data-wa]").forEach(b=>b.addEventListener("click",()=>hMesajAt(bul(b))));
-  document.querySelectorAll("[data-telkaydet]").forEach(b=>b.addEventListener("click", async ()=>{
-    const k = bul(b), inp = b.parentElement.querySelector("[data-telgir]"), t = telNo(inp.value);
-    if(!t){ inp.focus(); inp.style.borderColor="var(--kirmizi)"; return; }
-    b.disabled = true; try { await hDurumKaydet(k.p, {tel:/^905/.test(t)?t:"+"+t}); hCiz(); } catch(e){ b.disabled=false; alert(hataMetni(e)); }
-  }));
+    <div class="liste-ust"><div><h1 id="hBaslik"></h1><p class="hkucuk" id="hBilgi"></p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="wa" type="button" id="hSiradaki" title="Telefonu kayıtlı ve henüz mesaj atılmamış hastalar"></button>
+        <button class="ikincil" type="button" id="hSablon">Mesaj metni</button><button class="ikincil" type="button" id="hKilitle">🔒 Kilitle</button></div></div>
+    <input id="hAra" type="search" autocomplete="off" placeholder="🔍 Hasta ara: ad, telefon ya da ilaç" aria-label="Hasta ara">
+    <div class="hcipler" id="hCip"></div><div id="hStok"></div><div class="h-sekmeler" id="hSekme"></div><div id="hListe"></div></div>`;
+    const ara=$("#hAra"); ara.value=H.q||""; ara.addEventListener("input",()=>{ const once=araMetni(H.q||"").length>=2; H.q=ara.value; if(once || araMetni(H.q).length>=2){ hListeCiz(true); if(once!==(araMetni(H.q).length>=2)) hUstCiz(); } });
+    $("#hKok").addEventListener("click", hTikla);
+    H.goster=40;
+  }
+  hUstCiz(); hListeCiz();
+}
+function hAramaSil(){ H.q=""; const a=$("#hAra"); if(a) a.value=""; }
+function hTikla(e){
+  const b=e.target.closest("button"); if(!b) return; const d=b.dataset;
+  if(b.id==="hSiradaki") return hMesajAt(hSiradakiler()[0]);
+  if(b.id==="hSablon") return hSablonDuzenle();
+  if(b.id==="hKilitle"){ hUnut(); location.hash=""; return; }
+  if(d.sekme){ H.sekme=d.sekme; hAramaSil(); hUstCiz(); return hListeCiz(true); }
+  if(d.mesaj){ H.mesaj = H.mesaj===d.mesaj?"hepsi":d.mesaj; hAramaSil(); hUstCiz(); return hListeCiz(true); }
+  if("stok" in d){ H.stokAcik=!H.stokAcik; return hUstCiz(); }
+  if("gorunum" in d){ H.gorunum = H.gorunum==="raporsuz"?"raporlu":"raporsuz"; H.mesaj="hepsi"; if(H.sekme==="rapor") H.sekme="bugun"; hAramaSil(); hUstCiz(); return hListeCiz(true); }
+  const kart=b.closest(".hkart"), k=kart && H_KART.get(kart.dataset.p+"|"+kart.dataset.tip); if(!k) return;
+  if("wa" in d) return hMesajAt(k);
+  if(d.son){ if(d.son==="aramayin") hAramayinYaz(k); else hDurumKaydet(k.p,{ ["s_"+k.tip]: hSonuc(k)===d.son ? null : d.son+"|"+new Date().toISOString() }); return hCiz(); }
+  if("telkaydet" in d){ const inp=kart.querySelector("[data-telgir]"), t=telNo(inp.value); if(!t){ inp.focus(); inp.style.borderColor="var(--kirmizi)"; return; } hDurumKaydet(k.p,{ tel:/^905/.test(t)?t:"+"+t }); hCiz(); }
 }
 // "DELİX ÇENTİKLİ TABLET 5 mg 28 tablet" → "Delix 5 mg"
 const HFORM = new Set("ÇENTİKLİ CENTIKLI FİLM FILM KAPLI TABLET TB TBL KAPSÜL KAPSUL KAP ŞURUP SURUP DAMLA DAMLASI AMPUL ENJEKSİYON ENJEKSIYON ENJEKSİYONLUK ENJ FLAKON KALEM İĞNESİ SPREY İNHALASYON INHALASYON TOZ TOZU KREM POMAD JEL SÜSPANSİYON SUSPANSIYON ŞASE SASE EFERVESAN DİSPERSE UZATILMIŞ KONTROLLÜ SALIMLI MODİFİYE ORAL GÖZ BURUN SERT YUMUŞAK XL SR CR MR RETARD ÇÖZELTİ ÇÖZELTİSİ ŞIRINGA".split(" "));
@@ -2357,8 +2413,7 @@ async function hMesajAt(k){
   const metin = (H.sablon[k.tip]||HSABLON_VARSAYILAN[k.tip]).replaceAll("{ad}", ad).replaceAll("{eczane}", ECZANE_ADI || "Cihan Eczanesi")
     .replaceAll("{ilac}", hMesajIlac(k)).replaceAll("{tarih}", hMesajTarih(k));
   window.open("https://wa.me/"+tel+"?text="+encodeURIComponent(metin), "_blank");
-  try { await hDurumKaydet(k.p, {["m_"+k.tip]: new Date().toISOString()}); } catch(e){}
-  hCiz();
+  hDurumKaydet(k.p, {["m_"+k.tip]: new Date().toISOString()}); hCiz();
 }
 function hSablonDuzenle(){
   $("#icerik").innerHTML = `<button class="geri" type="button" id="hGeri">‹ Hastalar</button>
@@ -4135,8 +4190,8 @@ async function depoAraSayfasi(q){
 // program açılınca: şifre bu oturumda girildiyse rozeti arka planda güncelle
 async function hRozetArkaPlan(){
   if(!hAnahtarYukle()) return;
-  try { const [l,d] = await Promise.all([ayarOku("hasta_liste"), ayarOku("hasta_durum")]);
-    H.veri = l ? JSON.parse(await hCoz(H.anahtar, l.deger)) : null; H.durum = d ? JSON.parse(await hCoz(H.anahtar, d.deger)) : {}; hRozetGuncelle(); } catch(e){}
+  try { const an = ortakAn(), [l,d] = await Promise.all([ayarOku("hasta_liste"), ayarOku("hasta_durum")]);
+    await hVeriAl(l); await ortakTazele(O_DURUM, d, an, H.anahtar); hRozetGuncelle(); } catch(e){}
 }
 
 /* ---------- uygulama olarak yükleme ---------- */
