@@ -144,7 +144,40 @@ function AksamBak {
     if ($kod -eq 0) { Set-Content -Path (Join-Path $KOK "aksam-$gun.txt") -Value (Get-Date) }
   } catch { Log ("Akşam yenilemesi: " + $_.Exception.Message) }
 }
+# PENCERE PARLAMASIN: zamanlanmis gorev dogrudan powershell.exe calistirirsa siyah pencere bir an gorunur (-WindowStyle Hidden yetmez).
+# Bize ait boyle gorevler wscript + gizli-gorev.vbs ile calisacak hale getirilir; saat, yetki ve ayarlari degismez, eski hali gorev-yedek klasorunde durur.
+function GorevleriGizle {
+  try {
+    $vbs = Join-Path $KOK "gizli-gorev.vbs"
+    $icerik = @'
+Dim s, i, a
+s = ""
+For i = 1 To WScript.Arguments.Count - 1
+  a = WScript.Arguments(i)
+  If a = "" Or InStr(a, " ") > 0 Then a = """" & a & """"
+  s = s & " " & a
+Next
+WScript.Quit CreateObject("WScript.Shell").Run("""" & WScript.Arguments(0) & """" & s, 0, True)
+'@
+    foreach ($t in @(Get-ScheduledTask -ErrorAction Stop | Where-Object { $_.TaskPath -notlike '\Microsoft\*' })) {
+      try {
+        $e = @($t.Actions); if ($e.Count -ne 1 -or "$($e[0].Execute)" -notmatch '(^|\\)(powershell|pwsh)(\.exe)?"?$') { continue }
+        $arg = "$($e[0].Arguments)"; if ($arg -notmatch [regex]::Escape($KOK) -and "$($e[0].WorkingDirectory)".TrimEnd('\') -ne $KOK) { continue }
+        if ($arg -match '-(c|command|e|enc|encodedcommand)\s' -or "$($t.Principal.LogonType)" -notmatch 'Interactive|Group') { continue }   # tirnakli komut satirina ve zaten gorunmeyen gorevlere dokunma
+        if ($arg -match 'gozcu\.ps1' -and (Test-Path (Join-Path $KOK "baslat.vbs"))) { $yeni = "`"$KOK\baslat.vbs`"" }                # gozcu: beklemeden baslatir, guncelleme sonrasi yeniden acilabilsin
+        else { if (-not (Test-Path $vbs)) { Set-Content -Path $vbs -Value $icerik -Encoding ASCII }; $yeni = "`"$vbs`" `"$("$($e[0].Execute)".Trim('"'))`" $arg" }
+        $yd = Join-Path $KOK "gorev-yedek"; New-Item -ItemType Directory -Force -Path $yd | Out-Null
+        $yf = Join-Path $yd (($t.TaskName -replace '[^\w\- ]', '_') + ".xml")
+        if (-not (Test-Path $yf)) { Export-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -ErrorAction Stop | Set-Content -Path $yf -Encoding Unicode }
+        $p = @{ Execute = (Join-Path $env:WINDIR "System32\wscript.exe"); Argument = $yeni }; if ($e[0].WorkingDirectory) { $p.WorkingDirectory = $e[0].WorkingDirectory }
+        Set-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -Action (New-ScheduledTaskAction @p) -ErrorAction Stop | Out-Null
+        Log ("Gorev gizli baslatmaya cevrildi: " + $t.TaskName)
+      } catch { Log ("Gorev cevrilemedi: " + $t.TaskName + ": " + $_.Exception.Message) }
+    }
+  } catch { }
+}
 Log "Gözcü başladı"
+GorevleriGizle
 $deneme = @{}
 $depoSon = [datetime]::MinValue; $depoAd = ""; $depoN = 0
 $tur = 0

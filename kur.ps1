@@ -14,7 +14,7 @@ $yonetici = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIde
 $bas = [Environment]::GetFolderPath("Startup")
 if ($yonetici) {
   $u = "$env:USERDOMAIN\$env:USERNAME"
-  $a = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$KOK\gozcu.ps1`""
+  $a = New-ScheduledTaskAction -Execute "wscript.exe" -Argument "`"$KOK\baslat.vbs`""   # dogrudan powershell pencere parlatir
   $t = New-ScheduledTaskTrigger -AtLogOn -User $u
   $pr = New-ScheduledTaskPrincipal -UserId $u -LogonType Interactive -RunLevel Highest
   $s = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
