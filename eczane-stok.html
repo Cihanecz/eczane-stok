@@ -1452,7 +1452,7 @@ function onHesap(u, V, dm){
 function onBekleyen(){
   const b=new Map(), a=new Map(), ek=(m,k,kim)=>{ if(!k) return; if(!m.has(k)) m.set(k,new Set()); m.get(k).add(kim); };
   if(S.yuklu) for(const o of S.kayit) if(o.durum==="verildi") for(const x of (o.ilac||[])) if(x.bar && !x.geldi) ek(b, barYalin(x.bar), "s"+o.id);
-  if(H.anahtar && H.veri) for(const r of (H.veri.ilac||[])){ if(!r.yaz || !r.ilac) continue; const g=gunFarki(r.yaz); if(g<-7 || g>3 || (H.durum[r.p]||{}).aramayin) continue; ek(a, araMetni(r.ilac), "h"+r.p); }
+  if(H.anahtar && H.veri) for(const r of (H.veri.ilac||[])){ if(!r.yaz || !r.ilac || r.tur!=="R") continue; const g=gunFarki(r.yaz); if(g<-7 || g>3 || (H.durum[r.p]||{}).aramayin) continue; ek(a, araMetni(r.ilac), "h"+r.p); }
   return u => { const x=new Set((u.es||[u.barkod]).flatMap(k=>[...(b.get(barYalin(k))||[])])), y=a.get(araMetni(u.ad)); return { sip:x.size, rap:y?y.size:0 }; };
 }
 function onListe(V){
@@ -1488,9 +1488,9 @@ function onSecili(r, tab){ const id=ON.op.get(r.u.barkod); return r.op.find(o=>o
 const onKat = (r,o) => o ? (ON.kat.get(r.u.barkod+"|"+o.id) || o.kac) : 1;
 function onSatir(r, tab){
   const b=kacis(r.u.barkod), o=onSecili(r,tab), kac=onKat(r,o), Q=o?(o.a+o.m)*kac:0, K=r.K, sec=ON.sec.has(r.u.barkod), gun=o?Math.round((r.st+Q)/r.hiz):0;
-  const satis = `Son 3 ay <b>${sayi(K.top)} kutu</b>` + (K.tur===2 ? `: ${[K.sgk?`🧾 SGK <b>${sayi(K.sgk)}</b>`:"", K.el?`💵 Elden <b>${sayi(K.el)}</b>`:"", K.dig?`📄 Diğer reçete <b>${sayi(K.dig)}</b>`:""].filter(Boolean).join(" · ")}` : K.tur===1 ? `: 🧾 Reçeteli <b>${sayi(K.rec)}</b> · 💵 Elden <b>${sayi(K.el)}</b>` : "");
+  const ayda=K.top/3, satis = `Ayda <b>${ayda<1?"1'den az":"~"+sayi(Math.round(ayda))+" kutu"}</b> · Son 3 ay <b>${sayi(K.top)} kutu</b>` + (K.tur===2 ? `: ${[K.sgk?`🧾 SGK <b>${sayi(K.sgk)}</b>`:"", K.el?`💵 Elden <b>${sayi(K.el)}</b>`:"", K.dig?`📄 Diğer reçete <b>${sayi(K.dig)}</b>`:""].filter(Boolean).join(" · ")}` : K.tur===1 ? `: 🧾 Reçeteli <b>${sayi(K.rec)}</b> · 💵 Elden <b>${sayi(K.el)}</b>` : "");
   const et=[]; if(tab==="yok"){ et.push(["kirmizi",`⏳ ${r.yok} gündür gelmedi`]); et.push(r.varD.length?["yesil",`🟢 Şimdi depoda var: ${r.varD.map(k=>DEPO_AD[k]).join(", ")}`]:["",r.dv?"depolarda görünmüyor":"depo listesinde yok, ara"]); et.push(["",`ayda ~${sayi(Math.max(1,Math.round(r.hiz/r.kat*30)))} kutu gidiyordu${r.u.son_alis?" · son alış "+tarih(r.u.son_alis):""}`]); et.push(["",`${YOK_SON-r.yok} gün daha izlenir`]); }
-  if(r.bek.sip) et.push(["kirmizi",`👥 ${r.bek.sip} sipariş bekliyor`]); if(r.bek.rap) et.push(["kirmizi",`👥 ${r.bek.rap} raporlu hasta`]);
+  if(r.bek.sip) et.push(["kirmizi",`👥 ${r.bek.sip} sipariş bekliyor`]); if(r.bek.rap) et.push(["kirmizi",`👥 ${r.bek.rap} raporlu hastanın ilaç günü geldi`]);
   if(r.ates) et.push(["amber",`🔥 Genelde ${r.tip?"%"+sayi(r.tip)+" MF":"MF yok"}, bugün %${sayi(Math.round(r.simdi))}`]); if(r.kotu) et.push(["",`Genelde %${sayi(r.tip)} MF oluyor, şimdilik az al`]);
   if(r.tek && tab==="az") et.push(["",`3 ayda yalnız ${r.gs} gün satıldı, 1-2 hastaya gidiyor`]);
   if(r.kat>=1.15) et.push(["yesil","📈 mevsimi geliyor"]); else if(r.kat<=0.85) et.push(["","📉 mevsimi geçiyor"]);
