@@ -526,6 +526,7 @@ html[data-tema="karanlik"]{--kenar:#3B4B44;--g1:0 1px 2px rgba(0,0,0,.4),0 3px 1
 .on-ad{flex:1;min-width:0;text-align:left;border:0;background:none;color:var(--murekkep);font:inherit;font-weight:650;font-size:15.5px;cursor:pointer;padding:4px 0}.on-stok{font-size:13.5px;color:var(--soluk);white-space:nowrap}.on-bit{color:var(--kirmizi)}
 .on-satis{font-size:14px;color:var(--soluk);margin-top:5px}.on-satis b{color:var(--murekkep)}.on-et{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
 .on-op{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}.on-o{border:1.5px solid var(--kenar);border-radius:10px;background:var(--yuzey);color:var(--murekkep);padding:7px 11px;font-size:14px;cursor:pointer}.on-o small{color:var(--soluk)}.on-o.sec{border-color:var(--yesil);box-shadow:inset 0 0 0 1px var(--yesil)}
+.on-dep{display:flex;align-items:flex-start;gap:10px;margin-top:9px}.on-dep .on-op{margin-top:0;flex:1;min-width:0}.on-dad{flex:none;width:62px;padding-top:8px;font-size:14px}.on-yok{color:var(--soluk);font-size:13.5px;padding-top:9px}
 .on-alt{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:9px;font-size:14px}.on-al{color:var(--yesil);font-size:15px}
 .on-say{display:flex;align-items:center;gap:8px;flex:none}.on-say button{width:32px;height:32px;border:1.5px solid var(--kenar);border-radius:9px;background:var(--yuzey);color:var(--murekkep);font-size:17px;cursor:pointer}
 #onBar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:40;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 20px);background:var(--yuzey);color:var(--murekkep);border:1.5px solid var(--yesil);border-radius:var(--kose);box-shadow:var(--g2);padding:10px 12px 10px 16px;font-size:14px}#onBar button{width:auto;margin:0;white-space:nowrap;padding:10px 14px}
@@ -1438,15 +1439,15 @@ function onHesap(u, V, dm){
   const ates = tip!==null && simdi>=tip+8 && simdi>=10, kotu = tip!==null && tip>=8 && simdi<=tip-6;
   if(ates && uzun>=0.85) sinir=Math.max(sinir,180); else if(kotu) sinir=Math.min(sinir,Math.max(20,hedef*1.3));
   const bekleme = (Q,n) => { let c=0; const ad=Q>120?Math.ceil(Q/120):1; for(let i=0;i<Q;i+=ad){ const t=(st+i+0.5)/hiz, x=Math.min(420,Math.floor(t)); c+=ad*(K.pay*Math.max(0,T.S[x]-ode)+K.dp*Math.max(0,T.D[x]-ode)+(1-K.pay-K.dp)*Math.max(0,t-ode)); } return c/30*n*(Number(ON.ayar.faiz)||0)/100; };
-  const mp=new Map(); for(const o of ham){ const id=o.a+"+"+o.m, e=mp.get(id); if(!e || o.n<e.n-0.005) mp.set(id,o); }
-  const op=[...mp.values()].map(o=>{ const Q=o.a+o.m, kac=o.m||o.a>1 ? Math.min(99,Math.max(1,Math.ceil((gerek-0.5)/Q))) : gerek, top=Q*kac;
+  const op=ham.map(o=>{ const Q=o.a+o.m, kac=o.m||o.a>1 ? Math.min(99,Math.max(1,Math.ceil((gerek-0.5)/Q))) : gerek, top=Q*kac;
     return { ...o, id:o.k+"|"+o.a+"|"+o.m, kac, top, gun:Math.round((st+top)/hiz), net:Math.round(((taban||o.n)-o.n)*kdv*top-bekleme(top,o.n*kdv)), nk:o.n*kdv }; }).sort((a,b)=>a.top-b.top || a.n-b.n);
   const uyan=op.filter(o=>o.gun<=sinir+1), sirala=(a,b)=>b.net-a.net || a.n-b.n || a.top-b.top;
   let en=[...uyan].sort(sirala)[0] || op.filter(o=>!o.m && o.a===1)[0] || null; if(en && en.net<0){ const t=op.find(o=>!o.m && o.a===1); if(t) en=t; }
   const risk = uzun>=0.85 && !kotu ? op.filter(o=>o.m && o.gun>sinir+1 && o.gun<=180 && o.net>=Math.max(50,o.top*o.nk*0.04) && (!en || o.net>en.net)).sort(sirala)[0]||null : null;
+  const depolar=(V.dk||(V.dk=["as","sn","bek"].filter(k=>((V.depo&&V.depo.u)||[]).some(x=>x[k])))).map(k=>[k, !duy||!duy[k]?"listede yok":duy[k].s===0?"stok yok":""]);   // bu eczanenin depoları
   const varD=duy?["as","sn","bek"].filter(k=>duy[k] && duy[k].s===1):[];
   const gs=s && s[7]!==undefined ? s[7] : (V.gunler||{})[u.barkod], tek=gs!==undefined && gs<ON_GUNSAY && !onSakin(u);
-  return { gs, tek, yok, varD, u, K, kat, uzun, hiz, st, gun, ode, agir, hedef, gerek, sinir, op, en, risk, ates, kotu, tip, simdi, eniyi:s?s[4]:null, eniyiAy:s?s[5]:"", dv:!!duy, oran:en&&taban?1-en.n/taban:0 };
+  return { gs, tek, yok, varD, depolar, u, K, kat, uzun, hiz, st, gun, ode, agir, hedef, gerek, sinir, op, en, risk, ates, kotu, tip, simdi, eniyi:s?s[4]:null, eniyiAy:s?s[5]:"", dv:!!duy, oran:en&&taban?1-en.n/taban:0 };
 }
 // hasta bekleyen ilaçlar: açık siparişler + raporlu hastalardan günü gelenler (yalnız sayı; hasta verisi zaten cihazda açıksa)
 function onBekleyen(){
@@ -1485,10 +1486,11 @@ function onListe(V){
 }
 const ON_TAB = { al:["🔴","Bugün al","Çok satan ve bitenler. Hasta bekleyen en üstte."], mf:["🎁","MF fırsatı","Stoğu 1 aydan az kalmış, MF'si ödeme gününe kadar satılıp biter."], risk:["🎲","Risk al","Stoğu 1 aydan az kalmış; mal uzun sürede biter (en çok 6 ay) ama MF'si değer."], yok:["⏳","Gelmiyor","Çok gidiyordu, bitti ve 5 gündür gelmedi. 45 gün daha burada izlenir; gelince ya da süre dolunca kendiliğinden düşer."], az:["💤","Az satanlar","3 ayda 9 kutudan az satan ya da yalnız 1-2 hastaya giden, biten ürünler."], yol:["🚚","Yolda","Sepete gönderilmiş ya da alışı girilmiş, yeniden önerilmez."] };
 const onSure = g => g<75 ? g+" gün" : (g/30).toLocaleString("tr-TR",{maximumFractionDigits:1})+" ay";
-function onSecili(r, tab){ const id=ON.op.get(r.u.barkod); return r.op.find(o=>o.id===id) || (tab==="risk" ? r.risk : null) || r.en; }
+// hiçbir depo kendiliğinden seçili gelmez: eczane bir depodaki şarta basınca seçilir
+function onSecili(r){ const id=ON.sec.has(r.u.barkod) && ON.op.get(r.u.barkod); return (id && r.op.find(o=>o.id===id)) || null; }
 const onKat = (r,o) => o ? (ON.kat.get(r.u.barkod+"|"+o.id) || o.kac) : 1;
 function onSatir(r, tab){
-  const b=kacis(r.u.barkod), o=onSecili(r,tab), kac=onKat(r,o), Q=o?(o.a+o.m)*kac:0, K=r.K, sec=ON.sec.has(r.u.barkod), gun=o?Math.round((r.st+Q)/r.hiz):0;
+  const b=kacis(r.u.barkod), o=onSecili(r), kac=onKat(r,o), Q=o?(o.a+o.m)*kac:0, K=r.K, sec=!!o, gun=o?Math.round((r.st+Q)/r.hiz):0;
   const ayda=K.top/3, satis = `Ayda <b>${ayda<1?"1'den az":"~"+sayi(Math.round(ayda))+" kutu"}</b> · Son 3 ay <b>${sayi(K.top)} kutu</b>` + (K.tur===2 ? `: ${[K.sgk?`🧾 SGK <b>${sayi(K.sgk)}</b>`:"", K.el?`💵 Elden <b>${sayi(K.el)}</b>`:"", K.dig?`📄 Diğer reçete <b>${sayi(K.dig)}</b>`:""].filter(Boolean).join(" · ")}` : K.tur===1 ? `: 🧾 Reçeteli <b>${sayi(K.rec)}</b> · 💵 Elden <b>${sayi(K.el)}</b>` : "");
   const et=[]; if(tab==="yok"){ et.push(["kirmizi",`⏳ ${r.yok} gündür gelmedi`]); et.push(r.varD.length?["yesil",`🟢 Şimdi depoda var: ${r.varD.map(k=>DEPO_AD[k]).join(", ")}`]:["",r.dv?"depolarda görünmüyor":"depo listesinde yok, ara"]); et.push(["",`ayda ~${sayi(Math.max(1,Math.round(r.hiz/r.kat*30)))} kutu gidiyordu${r.u.son_alis?" · son alış "+tarih(r.u.son_alis):""}`]); et.push(["",`${YOK_SON-r.yok} gün daha izlenir`]); }
   if(r.bek.sip) et.push(["kirmizi",`👥 ${r.bek.sip} sipariş bekliyor`]); if(r.bek.rap) et.push(["kirmizi",`👥 ${r.bek.rap} raporlu hastanın ilaç günü geldi`]);
@@ -1496,17 +1498,17 @@ function onSatir(r, tab){
   if(r.tek && tab==="az") et.push(["",`3 ayda yalnız ${r.gs} gün satıldı, 1-2 hastaya gidiyor`]);
   if(r.kat>=1.15) et.push(["yesil","📈 mevsimi geliyor"]); else if(r.kat<=0.85) et.push(["","📉 mevsimi geçiyor"]);
   if(r.agir && onTakvim().ay<=10 && tab==="al") et.push(["",`SGK ağırlıklı: ay başında yeniden al, 1 ay geç ödersin`]);
-  let op=r.op.filter(x=>x.gun<=200 || x===o); if(op.length>6){ const k=new Set([o,r.en,r.risk]); op=op.filter(x=>k.has(x)).concat(op.filter(x=>!k.has(x)).sort((x,y)=>y.net-x.net)).slice(0,6).sort((x,y)=>x.top-y.top); }
+  const dep=r.depolar.map(([k,neden])=>{ let op=r.op.filter(x=>x.k===k && (x.gun<=200 || x===o)); if(op.length>6){ const t=new Set([o,r.en,r.risk]); op=op.filter(x=>t.has(x)).concat(op.filter(x=>!t.has(x)).sort((x,y)=>y.net-x.net)).slice(0,6).sort((x,y)=>x.top-y.top); }
+    return `<div class="on-dep"><b class="on-dad">${DEPO_AD[k]}</b>${op.length?`<div class="on-op">${op.map(x=>`<button class="on-o${x===o?" sec":""}" type="button" aria-pressed="${x===o}" data-on="op" data-id="${x.id}"><b>${x.m?x.a+"+"+x.m:x.a>1?x.a+" adet":"MF'siz"}</b> ${tl(x.nk)} <small>${x.gun>r.sinir+1&&x.m?"🎲 ":""}${onSure(x===o?gun:x.gun)}</small></button>`).join("")}</div>`:`<small class="on-yok">${neden||(r.op.length?"uygun şart yok":"fiyatı yok")}</small>`}</div>`; }).join("");
   return `<div class="on-s${sec?" sec":""}" data-onb="${b}">
-    <div class="on-ust">${o&&tab!=="yol"?`<button class="on-kutu" type="button" role="checkbox" aria-checked="${sec}" aria-label="Seç" data-on="sec">${sec?"✓":""}</button>`:""}<button class="on-ad" type="button" data-on="urun">${kacis(r.u.ad||r.u.barkod)}</button><span class="on-stok">${r.st>0?`stok <b>${sayi(r.st)}</b>${r.u.es?` (${r.u.es.length} barkod)`:""} · ${r.gun<1?"bugün biter":onSure(Math.floor(r.gun))+" yeter"}`:`<b class="on-bit">${r.u.stok<0?"Rx stoğu "+sayi(r.u.stok):"stok bitti"}</b>`}</span></div>
+    <div class="on-ust">${o&&tab!=="yol"?`<button class="on-kutu" type="button" aria-label="Seçimi kaldır" title="Seçimi kaldır" data-on="sec">✓</button>`:""}<button class="on-ad" type="button" data-on="urun">${kacis(r.u.ad||r.u.barkod)}</button><span class="on-stok">${r.st>0?`stok <b>${sayi(r.st)}</b>${r.u.es?` (${r.u.es.length} barkod)`:""} · ${r.gun<1?"bugün biter":onSure(Math.floor(r.gun))+" yeter"}`:`<b class="on-bit">${r.u.stok<0?"Rx stoğu "+sayi(r.u.stok):"stok bitti"}</b>`}</span></div>
     <div class="on-satis">${satis}</div>
     ${et.length||r.not?`<div class="on-et">${(r.not?[["",r.not]]:[]).concat(et).map(([c,m])=>`<span class="hetk ${c}">${kacis(m)}</span>`).join("")}</div>`:""}
-    ${tab==="yol"?"":o?`<div class="on-op">${op.map(x=>`<button class="on-o${x.id===o.id?" sec":""}" type="button" data-on="op" data-id="${x.id}">${x.m?`<b>${x.a}+${x.m}</b>`:x.a>1?`<b>${x.a} adet</b>`:"<b>MF'siz</b>"}${x.id===(tab==="risk"?r.risk:r.en||{}).id?" 👍":""} <small>${x.gun>r.sinir+1&&x.m?"🎲 ":""}${onSure(x.id===o.id?gun:x.gun)}</small></button>`).join("")}</div>
-      <div class="on-alt"><span><b class="on-al">${sayi(Q)} kutu al</b> · ${DEPO_AD[o.k]}${o.m||o.a>1?` ${sayi(o.a*kac)}${o.m?"+"+sayi(o.m*kac):""}`:""} · tanesi ${tl(o.nk)}${o.m&&o.net>0?` · kazancın ~${tl(o.net/o.kac*kac)}`:""}</span><span class="on-say"><button type="button" data-on="eks" aria-label="Azalt">−</button><b>×${kac}</b><button type="button" data-on="art" aria-label="Artır">+</button></span></div>`
-      :`<div class="on-alt"><span><b class="on-al">${sayi(r.gerek)} kutu gerekiyor</b> <small>${r.dv?"depolarda uygun stok yok":"bugünkü depo listesinde yok"}</small></span><button class="sepet-d" type="button" data-on="ara">🏷️ Depolarda ara</button></div>`}
+    ${tab==="yol"?"":(r.op.length?dep:"")+(o?`<div class="on-alt"><span><b class="on-al">${sayi(Q)} kutu al</b> · ${DEPO_AD[o.k]}${o.m||o.a>1?` ${sayi(o.a*kac)}${o.m?"+"+sayi(o.m*kac):""}`:""} · tanesi ${tl(o.nk)}${o.m&&o.net>0?` · kazancın ~${tl(o.net/o.kac*kac)}`:""}</span><span class="on-say"><button type="button" data-on="eks" aria-label="Azalt">−</button><b>×${kac}</b><button type="button" data-on="art" aria-label="Artır">+</button></span></div>`
+      :`<div class="on-alt"><span><b class="on-al">${sayi(r.gerek)} kutu gerekiyor</b> <small>${r.op.length?"depo ve şart seç":r.dv?"depolarda uygun stok yok":"depo listesinde yok"}</small></span><button class="sepet-d" type="button" data-on="ara">🏷️ Depolarda ara</button></div>`)}
   </div>`;
 }
-function onSecimler(){ const l=[]; for(const [b,t] of ON.sec){ const r=ON.R.get(b); const o=r&&onSecili(r,t); if(o) l.push({ r, o, kac:onKat(r,o) }); } return l; }
+function onSecimler(){ const l=[]; for(const [b,t] of ON.sec){ const r=ON.R.get(b); const o=r&&onSecili(r); if(o) l.push({ r, o, kac:onKat(r,o) }); } return l; }
 function onBar(){
   let n=$("#onBar"); const l=location.hash==="#oneri"?onSecimler():[]; if(!l.length){ if(n) n.remove(); return; }
   if(!n){ n=document.createElement("div"); n.id="onBar"; n.onclick=e=>{ if(e.target.closest("[data-onbos]")){ ON.sec.clear(); onCiz(); } else if(e.target.closest("[data-ongon]")) onGonderSor(); }; document.body.appendChild(n); }
@@ -1516,6 +1518,7 @@ function onBar(){
 function onCiz(){
   const V=ON.v, O=ON.l, t=ON.tab, l=O[t], gor=ON.tum[t]?l:l.slice(0,t==="az"?40:25), D=V.depo, uy=[...V.eksik.map(x=>x+" okunamadı")];
   if(D) for(const k of ["sn","bek"]) if(D[k] && D[k].durum && D[k].durum!=="ok" && D[k].durum!=="yarim") uy.push(`${DEPO_AD[k]} ${D[k].durum==="giris"?"girişi gerekiyor":"okunamadı"}, fiyatı ${D[k].zaman?tarihSaat(D[k].zaman):"eski"}`);
+  if(D && D.zaman && Date.now()-new Date(D.zaman)>864e5) uy.push(`Depo fiyatları eski (${tarihSaat(D.zaman)}), sipariş vermeden "Depolarda ara" ile sor`);
   if(!V.sgk) uy.push("SGK ayrımı eczane bilgisayarından bekleniyor");
   $("#icerik").innerHTML=`<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
     <div class="liste-ust"><div><h1>🛍️ Ne Alalım?</h1><p>Bugün alınanın ödeme günü: <b>${onOdeme("").toLocaleDateString("tr-TR",{day:"numeric",month:"long"})}</b>${D?` · Depo fiyatları ${tarihSaat(D.zaman)}`:""}${_SURUM && _SURUM!=="0"?` · Stok ${tarihSaat(_SURUM)}`:""}</p>${uy.length?`<p class="alt-not" style="color:var(--amber)">⚠️ ${uy.map(kacis).join(" · ")}</p>`:""}</div>
@@ -1546,16 +1549,16 @@ function onTikla(e){
   const satir=()=>{ const y=document.createElement("div"); y.innerHTML=onSatir(r,t); el.replaceWith(y.firstElementChild); onBar(); };
   if(is==="tab"){ ON.tab=b.dataset.t; SESSIZ_CIZ=true; onCiz(); }
   else if(is==="tum"){ ON.tum[t]=1; onKoru(onCiz); }
-  else if(is==="sec"){ if(ON.sec.has(bar)) ON.sec.delete(bar); else ON.sec.set(bar,t); satir(); }
-  else if(is==="op"){ ON.op.set(bar,b.dataset.id); if(!ON.sec.has(bar)) ON.sec.set(bar,t); satir(); }
-  else if(is==="art" || is==="eks"){ const o=onSecili(r,t); ON.kat.set(bar+"|"+o.id, Math.min(99,Math.max(1,onKat(r,o)+(is==="art"?1:-1)))); satir(); }
+  else if(is==="sec"){ ON.sec.delete(bar); satir(); }
+  else if(is==="op"){ const s=onSecili(r); if(s && s.id===b.dataset.id) ON.sec.delete(bar); else { ON.op.set(bar,b.dataset.id); ON.sec.set(bar,t); } satir(); }   // seçiliye yeniden basmak bırakır
+  else if(is==="art" || is==="eks"){ const o=onSecili(r); if(!o) return; ON.kat.set(bar+"|"+o.id, Math.min(99,Math.max(1,onKat(r,o)+(is==="art"?1:-1)))); satir(); }
   else if(is==="urun"){ ON.y=window.scrollY; location.hash="urun/"+bar; }
   else if(is==="ara"){ ON.y=window.scrollY; location.hash="depoara/"+bar; }
   else if(is==="ayar"){ ON.ayarAcik=!ON.ayarAcik; onKoru(onCiz); }
   else if(is==="ayarkaydet"){ const f=Number(String($("#onFaiz").value).replace(",",".")); ON.ayar={ faiz:f>=0&&f<=20?f:4, iki:$("#onIki").value.split(",").map(x=>x.trim()).filter(x=>x.length>2) }; ON.ayarAcik=false; onKur(ON.v); onKoru(onCiz);
     db.from("ayar").upsert({ anahtar:"oneri_ayar", deger:JSON.stringify(ON.ayar), guncelleme:new Date().toISOString() },{ onConflict:"anahtar" }).then(({error})=>sepetNot(error?"✗ Ayar kaydedilemedi: "+kacis(error.message):"✓ Kaydedildi",3000)); }
-  else if(is==="excel") csvIndir("Ne alalım", ["Barkod","Ürün","Stok","Son 3 ay","SGK","Elden","Diğer reçete","Önerilen kutu","Depo","Alım","Birim fiyat (KDV dahil)","Kaç gün yeter","Not"],
-    ON.l[t].map(r=>{ const o=onSecili(r,t), k=onKat(r,o); return [r.u.barkod, r.u.ad, r.st, r.K.top, r.K.tur===2?r.K.sgk:"", r.K.tur?r.K.el:"", r.K.tur===2?r.K.dig:"", o?(o.a+o.m)*k:r.gerek, o?DEPO_AD[o.k]:"", o?(o.m?`${o.a}+${o.m} x${k}`:"MF'siz"):"", o?Math.round(o.nk*100)/100:"", o?Math.round((r.st+(o.a+o.m)*k)/r.hiz):"", r.not]; }));
+  else if(is==="excel") csvIndir("Ne alalım", ["Barkod","Ürün","Stok","Son 3 ay","SGK","Elden","Diğer reçete","Gereken ya da seçilen kutu","Seçilen depo","Alım","Birim fiyat (KDV dahil)","Kaç gün yeter","Not","Depolardaki şartlar"],
+    ON.l[t].map(r=>{ const o=onSecili(r), k=onKat(r,o); return [r.u.barkod, r.u.ad, r.st, r.K.top, r.K.tur===2?r.K.sgk:"", r.K.tur?r.K.el:"", r.K.tur===2?r.K.dig:"", o?(o.a+o.m)*k:r.gerek, o?DEPO_AD[o.k]:"", o?(o.m?`${o.a}+${o.m} x${k}`:"MF'siz"):"", o?Math.round(o.nk*100)/100:"", o?Math.round((r.st+(o.a+o.m)*k)/r.hiz):"", r.not, r.depolar.map(([d,n])=>DEPO_AD[d]+": "+(r.op.filter(x=>x.k===d).map(x=>(x.m?x.a+"+"+x.m:x.a>1?x.a+" adet":"MF'siz")+" "+Math.round(x.nk*100)/100+" TL").join(", ")||n||"fiyatı yok")).join(" | ")]; }));
 }
 function onGonderSor(){
   if($("#onPerde")) return; const l=onSecimler(); if(!l.length) return; const p=document.createElement("div"); p.className="perde"; p.id="onPerde"; const cok=l.length>40;
