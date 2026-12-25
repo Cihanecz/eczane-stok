@@ -356,6 +356,7 @@ button.lj{cursor:pointer} button.lj:hover{background:var(--hover)}
 .nv-yildiz{border:0;background:none;font-size:22px;line-height:1;cursor:pointer;padding:4px;filter:grayscale(1);opacity:.35}
 .nv-yildiz.on{filter:none;opacity:1}
 @media (max-width:600px){.nv-satir{grid-template-columns:36px 1fr 46px 96px}.nv-satir .psf{display:none}}
+.psf,.bilgi.psf span,.bilgi.psf b{color:var(--kirmizi)!important;font-weight:700}
 .nv-cipler{display:flex;flex-wrap:wrap;gap:8px;margin:-4px 0 14px}
 .nv-cip{border:1px solid var(--cizgi);background:var(--yuzey);color:var(--murekkep);border-radius:999px;padding:7px 13px;font-size:14px;cursor:pointer}
 .nv-cip b{font-weight:600;color:var(--soluk);margin-left:2px}
@@ -1316,8 +1317,8 @@ function aramaCiz(q, data, bekle, ek){
     <div class="liste-ust"><div><h1>“${kacis(q)}”</h1><p>${data.length} ürün bulundu${data.length===60?" (ilk 60)":""}.</p></div></div>
     <button class="da-dugme" type="button" id="daAra">🏷️ Depolarda ara: “${kacis(q)}” <small>elinde olmayanlar dahil, bütün depolarda</small></button>
     <div class="tablo">
-      ${data.length ? `<div class="satir bas dort"><span>Ürün</span><span class="s ek">Stok</span><span class="s ek">3 aylık satış</span><span class="s ek">Aylık satış</span><span class="s ek">Alış (KDV dahil)</span><span class="s">PSF</span></div>`
-        + data.map(r=>`<button class="satir dort" type="button" data-barkod="${kacis(r.barkod)}"><span class="ad">${urunHucre(r)}<span class="mevsim" data-mv="${kacis(r.barkod)}">&nbsp;</span></span><span class="s ek">${sayi(r.stok)}</span><span class="s ek">${sayi(r.adet_90)}</span><span class="s ek">${sayi(r.adet_90/3)}</span><span class="s ek" data-al="${kacis(r.barkod)}">…</span><span class="s">${tl(r.psf)}</span></button>`).join("")
+      ${data.length ? `<div class="satir bas dort"><span>Ürün</span><span class="s ek">Stok</span><span class="s ek">3 aylık satış</span><span class="s ek">Aylık satış</span><span class="s ek">Alış (KDV dahil)</span><span class="s psf">PSF</span></div>`
+        + data.map(r=>`<button class="satir dort" type="button" data-barkod="${kacis(r.barkod)}"><span class="ad">${urunHucre(r)}<span class="mevsim" data-mv="${kacis(r.barkod)}">&nbsp;</span></span><span class="s ek">${sayi(r.stok)}</span><span class="s ek">${sayi(r.adet_90)}</span><span class="s ek">${sayi(r.adet_90/3)}</span><span class="s ek" data-al="${kacis(r.barkod)}">…</span><span class="s psf">${tl(r.psf)}</span></button>`).join("")
         : `<div class="bos">${bekle ? "Aranıyor…" : "Bu adla ürün bulunamadı. Adın bir kısmını ya da barkodu yazmayı dene."}</div>`}
     </div>` + (ek||"");
   const ic = $("#icerik"); if(ic._ara===yeni && ic.querySelector("#daAra")){ if(!bekle) mvDoldur(ic); return; }   // aynıysa dokunma
@@ -1355,7 +1356,7 @@ function urunOnCiz(barkod){   // listeden bilinenleri hemen göster
     <div class="bilgiler">
       <div class="bilgi"><span>Stok</span><b>${sayi(r.stok)} kutu</b><small>güncelleniyor…</small></div>
       <div class="bilgi"><span>Ayda ortalama satış</span><b>${sayi((r.adet_90||0)/3)}</b><small>son 3 aya göre</small></div>
-      <div class="bilgi"><span>PSF</span><b>${tl(r.psf)}</b><small>güncelleniyor…</small></div>
+      <div class="bilgi psf"><span>PSF</span><b>${tl(r.psf)}</b><small>güncelleniyor…</small></div>
     </div><div class="yukleniyor">Ayrıntılar geliyor…</div>`;
 }
 async function urunKarti(barkod){
@@ -1400,7 +1401,7 @@ async function urunCiz(barkod, [oz, kk, ay, gb], yon){
       <div class="bilgi"><span>Stok</span><b>${sayi(r.stok)} kutu</b><small>${kilitli()?"&nbsp;":tl(r.stok_maliyet)+" maliyet"}</small></div>
       <div class="bilgi"><span>Ayda ortalama satış</span><b>${sayi(aylik)}</b><small>son 3 aya göre</small></div>
       <div class="bilgi"><span>Elindeki stok yeter</span><b>${r.kac_ay_yeter!=null?sayi(r.kac_ay_yeter)+" ay":(r.stok>0?"Satış yok":"—")}</b><small>${r.son_satis?"son satış "+tarih(r.son_satis):"hiç satılmamış"}</small></div>
-      <div class="bilgi"><span>PSF</span><b>${tl(r.psf)}</b><small>${r.kamu?"kamu "+tl(r.kamu):"&nbsp;"}</small></div>
+      <div class="bilgi psf"><span>PSF</span><b>${tl(r.psf)}</b><small>${r.kamu?"kamu "+tl(r.kamu):"&nbsp;"}</small></div>
       <div class="bilgi"><span>Kutu maliyeti</span><b>${r.birim_maliyet!=null?para(r.birim_maliyet):"—"}</b><small>${r.son_birim_maliyet!=null&&!kilitli()?"son alışta MF dahil "+tl(r.son_birim_maliyet):"&nbsp;"}</small></div>
       <div class="bilgi"><span>Kutu başı kâr</span><b>${kutuKar!=null?para(kutuKar):"—"}</b><small>son 12 ay ortalaması</small></div>
       <div class="bilgi"><span>12 ayda kâr</span><b>${para(r.kar_365)}</b><small>${sayi(r.adet_365)} kutu${kilitli()?" satıldı":", "+tl(r.ciro_365)+" ciro"}</small></div>
