@@ -836,7 +836,7 @@ function Aksam {
 # Programa ELLE girilen her şey (sipariş, puan, hasta takibi, to do, prim, ayarlar) → C:\EczaneStok\yedek\yedek-tarih.json.gz
 # Buluttan SADECE okur. Rx'ten yeniden gelen büyük tablolar ve şifre/anahtar kayıtları alınmaz.
 $YEDEK_YOL = Join-Path $KOK "yedek"
-$YEDEK_ATLA = '^(pin|tutar_pin|hasta_anahtar_oto|depo_fiyat|depo_ara_sonuc|ilac_kategori|kolay_.*|hasta_liste|hasta_kart|hasta_kart_log|sgk_eksik_db|sgk_eksik_log|sgk_log|sgk_son|alim_son|alim_log|sepet_istek|rx_kesif|prim_rx_durum|yedek_durum|muh_ham_.*)$'
+$YEDEK_ATLA = '^(pin|tutar_pin|hasta_anahtar_oto|depo_fiyat|depo_ara_sonuc|ilac_kategori|kolay_.*|hasta_liste|hasta_kart|hasta_kart_log|sgk_eksik_db|sgk_eksik_log|sgk_log|sgk_son|oneri_satis|oneri_sgk|alim_son|alim_log|sepet_istek|rx_kesif|prim_rx_durum|yedek_durum|muh_ham_.*)$'
 function YedekGetir([string]$yol, [string]$jeton) {
   $q = [Net.HttpWebRequest]::Create("$SB_URL/rest/v1/$yol"); $q.Timeout = 120000; $q.ReadWriteTimeout = 120000
   $q.AutomaticDecompression = [Net.DecompressionMethods]::GZip -bor [Net.DecompressionMethods]::Deflate
@@ -1438,11 +1438,48 @@ function AsamaKolay {
   Log ("Tedavi grubu tamamlandı: {0} ürün eklendi, toplam {1}" -f $n, $kat.Count)
   KolayYukle $j $kl -Zorla
 }
+# "Ne Alalım" ekranının özetleri. Günde bir: son 90 günün reçeteli kutuları ve kaç ayrı günde satıldığı. Haftada bir: geçen yılın önümüzdeki 60/180 günü (mevsim) ve 1 yılın MF geçmişi.
+# Yalnız barkod + sayı; hasta bilgisi yoktur. Kota: ayda ~70 MB.
+function SayfaOku([string]$yol, [string]$j) {
+  $l = New-Object System.Collections.ArrayList; $ofs = 0
+  while ($true) { $p = @(BulutOku "$yol&limit=1000&offset=$ofs" $j | ForEach-Object { $_ }); foreach ($x in $p) { [void]$l.Add($x) }; if ($p.Count -lt 1000 -or $ofs -ge 60000) { break }; $ofs += 1000 }
+  ,$l
+}
+function OneriVeri([string]$j) {
+  $isaret = Join-Path $KOK ("oneri-{0}.txt" -f (Get-Date -Format "yyyy-MM-dd")); if (Test-Path $isaret) { return }
+  $g = { param($n) (Get-Date).AddDays($n).ToString("yyyy-MM-dd") }
+  $say = { param($v) $d = 0.0; [void][double]::TryParse([string]$v, [Globalization.NumberStyles]::Any, [Globalization.CultureInfo]::InvariantCulture, [ref]$d); $d }
+  $urun = @{}; foreach ($x in (SayfaOku "urun_ozet?select=barkod&adet_90=gte.4&order=barkod" $j)) { $urun["$($x.barkod)"] = 1 }
+  $rec = @{}; $gun = @{}; foreach ($x in (SayfaOku ("satis?select=barkod,adet,tip,tarih&tarih=gte." + (& $g -90) + "&order=id") $j)) { $b = "$($x.barkod)"; if ($urun[$b]) { if (-not $gun[$b]) { $gun[$b] = @{} }; $gun[$b]["$($x.tarih)"] = 1; if ("$($x.tip)" -like "Re*") { $rec[$b] = [double]$rec[$b] + (& $say $x.adet) } } }
+  $hd = Join-Path $KOK "oneri-hafta.json"; $hf = $null
+  if ((Test-Path $hd) -and ((Get-Date) - (Get-Item $hd).LastWriteTime).TotalDays -lt 7) { try { $hf = Get-Content $hd -Raw -Encoding UTF8 | ConvertFrom-Json } catch { } }
+  if (-not $hf) {
+    $h = @{}; $sinir = & $g -305
+    foreach ($x in (SayfaOku ("satis?select=barkod,adet,tarih&tarih=gte." + (& $g -365) + "&tarih=lt." + (& $g -185) + "&order=id") $j)) { $b = "$($x.barkod)"; if (-not $h[$b]) { $h[$b] = @(0.0, 0.0, $null, $null, "", 0) }; $a = & $say $x.adet; $h[$b][1] += $a; if ("$($x.tarih)" -lt $sinir) { $h[$b][0] += $a } }
+    $o = @{}
+    foreach ($x in (SayfaOku ("alis?select=barkod,adet,mf,fat_tarih&adet=gt.0&fat_tarih=gte." + (& $g -365) + "&order=id") $j)) { $b = "$($x.barkod)"; if (-not $o[$b]) { $o[$b] = New-Object System.Collections.ArrayList }; [void]$o[$b].Add(@([math]::Round(100 * (& $say $x.mf) / (& $say $x.adet)), "$($x.fat_tarih)")) }
+    foreach ($b in $o.Keys) { $sr = @($o[$b] | Sort-Object { $_[0] }); $en = $sr[$sr.Count - 1]; if (-not $h[$b]) { $h[$b] = @(0.0, 0.0, $null, $null, "", 0) }
+      $h[$b][2] = $sr[[int][math]::Floor(($sr.Count - 1) / 2)][0]; $h[$b][3] = $en[0]; $h[$b][4] = "$($en[1])".Substring(0, 7); $h[$b][5] = $sr.Count }
+    [IO.File]::WriteAllText($hd, (ConvertTo-Json $h -Depth 4 -Compress), (New-Object Text.UTF8Encoding($false))); $hf = Get-Content $hd -Raw -Encoding UTF8 | ConvertFrom-Json
+  }
+  $s = [ordered]@{}; foreach ($b in $urun.Keys) { $p = $hf.PSObject.Properties[$b]; $v = if ($p) { @($p.Value) } else { @(0, 0, $null, $null, "", 0) }; $s[$b] = @([math]::Round([double]$rec[$b])) + $v + @($(if ($gun[$b]) { $gun[$b].Count } else { 0 })) }
+  if (-not $s.Count) { return }
+  $simdi = (Get-Date).ToString("o")
+  BulutEkle "ayar" @([ordered]@{ anahtar = "oneri_satis"; deger = (ConvertTo-Json ([ordered]@{ zaman = $simdi; s = $s }) -Depth 5 -Compress); guncelleme = $simdi }) $j "anahtar"
+  Set-Content $isaret "ok" -Encoding UTF8
+  Log ("Ne Alalım özeti: {0} ürün" -f $s.Count)
+}
 function AsamaDepo {
+  $dSaat = (Get-Date).TimeOfDay.TotalHours; $cekimIsaret = if ($dSaat -ge 13.5) { "OS" } elseif ($dSaat -ge 8.5) { "SA" } else { "" }
+  if ($cekimIsaret) { $cekimIsaret = Join-Path $KOK ("depo-cekim-{0}-{1}.txt" -f (Get-Date -Format "yyyy-MM-dd"), $cekimIsaret) }
   $ay = DepoAyarOku; if (-not $ay.Count) { Log "Depo hesabı kayıtlı değil — eklenti (açık/girişli depo sekmeleri) üzerinden denenecek. Kalıcı oturum için: toplayici.ps1 -DepoKur" }
   $j = Jeton
-  # sorgulanacak ürünler: son 90 günde satılan ilaçlar (en çok satan 350) + stokta az kalan çok satanlar
-  $u = @(BulutOku "urun_ozet?select=barkod,ad,stok,adet_90&adet_90=gt.0&order=adet_90.desc&limit=350" $j | ForEach-Object { $_ })
+  try { OneriVeri $j } catch { Log ("Ne Alalım özeti alınamadı: " + $_.Exception.Message) }
+  # sorgulanacak 350 ürün: önce 15 günden az yetecekler (en çok satandan başlayarak), sonra en çok satanlar
+  $tumu = SayfaOku "urun_ozet?select=barkod,ad,stok,adet_90&adet_90=gte.4&order=adet_90.desc,barkod" $j
+  $azKalan = @($tumu | Where-Object { [double]$_.stok -lt [double]$_.adet_90 / 6 } | Select-Object -First 250)
+  $azVar = @{}; foreach ($x in $azKalan) { $azVar["$($x.barkod)"] = 1 }
+  $u = @($azKalan + @($tumu | Where-Object { -not $azVar["$($_.barkod)"] }) | Select-Object -First 350)
   $barkodlar = @($u | Where-Object { $_.barkod -match '^\d{8,14}$' } | ForEach-Object { $_.barkod })
   $bilgi = @{}; foreach ($x in $u) { $bilgi[$x.barkod] = $x }
   Log ("Depo: {0} ürün sorgulanacak" -f $barkodlar.Count)
@@ -1450,10 +1487,10 @@ function AsamaDepo {
   # AS/Sancak/BEK: hepsi Chrome eklentisi üzerinden (tarayıcı oturumu) — toplayıcı doğrudan sunucuya istek atmaz, captcha çıkmaz
   foreach ($k in @($ay.Keys | Where-Object { $_ -notin @("as","sn","bek") })) { try { $sesler[$k] = DepoGiris $k; Log ("  {0}: giriş tamam" -f $DEPOLAR[$k].ad) } catch { Log ("  {0}: GİRİŞ HATASI — {1}" -f $DEPOLAR[$k].ad, $_.Exception.Message) } }
   $onceki = @{}; $oncekiSn = $null; $oncekiBk = $null; try { $o = BulutOku "ayar?anahtar=eq.depo_fiyat&select=deger" $j; if ($o) { $ov = $o[0].deger | ConvertFrom-Json; $oncekiSn = $ov.sn; $oncekiBk = $ov.bek; foreach ($x in $ov.u) { $onceki[$x.b] = $x } } } catch { }
-  # AS/Selçuk (Chrome eklentisi üzerinden) — GÜNDE 2 KEZ: ilk sabah (>=08) + ilk öğleden sonra (>=14).
+  # AS/Selçuk (Chrome eklentisi üzerinden) — GÜNDE 2 KEZ: ilk sabah (>=08) + ilk öğleden sonra (>=13:30).
   # Diğer saatlerde AS'e dokunulmaz (captcha tetiklemesin); önceki AS fiyatları korunur. Elle zorlamak: -Bas aszorla
-  $asSaat = (Get-Date).Hour
-  $asPeriyot = if ($asSaat -ge 14) { "PM" } elseif ($asSaat -ge 8) { "AM" } else { $null }
+  $asSaat = (Get-Date).TimeOfDay.TotalHours
+  $asPeriyot = if ($asSaat -ge 13.5) { "PM" } elseif ($asSaat -ge 8) { "AM" } else { $null }
   $asIsaret = if ($asPeriyot) { Join-Path $KOK ("as-cekim-{0}-{1}.txt" -f (Get-Date -Format 'yyyy-MM-dd'), $asPeriyot) } else { $null }
   $asCeksin = ($Bas -eq "aszorla") -or ($asIsaret -and -not (Test-Path $asIsaret))
   $asGiris = $null
@@ -1469,7 +1506,7 @@ function AsamaDepo {
   }
   # Sancak (Chrome eklentisi üzerinden) — YUMUŞAK: Sancak güvenliği aşırı isteği engellediği için en çok satan 150 ürün
   $snGiris = $null; if ($ay["sn"]) { try { $snGiris = DpAc $ay["sn"] | ConvertFrom-Json } catch { } }
-  $snBarkodlar = @($barkodlar | Select-Object -First 150)
+  $snBarkodlar = @($barkodlar | Select-Object -First 150); if ($dSaat -ge 13.5 -and $barkodlar.Count -gt 200) { $snBarkodlar = @(@($barkodlar | Select-Object -First 50) + @($barkodlar | Select-Object -Skip 150 -First 100)) }   # öğleden sonra: en aciller + sabah sorulmayanlar
   $sn = DepoKopru "sn" $snBarkodlar $snGiris
   $snTamam = @($sn.sonuc.Keys).Count
   Log ("  Sancak: {0} ürün, durum {1}" -f $snTamam, $sn.durum)
@@ -1521,6 +1558,7 @@ function AsamaDepo {
   $veri = [ordered]@{ zaman = $simdi; depolar = @($dl | Select-Object -Unique); sn = $snBilgi; bek = $bkBilgi; u = $sonuc.ToArray() }
   BulutEkle "ayar" @([ordered]@{ anahtar = "depo_fiyat"; deger = (ConvertTo-Json $veri -Depth 6 -Compress); guncelleme = $simdi }) $j "anahtar"
   BulutEkle "ayar" @([ordered]@{ anahtar = "ilac_kategori"; deger = (ConvertTo-Json $kat -Depth 4 -Compress); guncelleme = $simdi }) $j "anahtar"
+  if ($cekimIsaret) { Set-Content $cekimIsaret "ok" -Encoding UTF8 }
   Log ("Depo: {0} ürün yüklendi, {1} yeni MF, {2} ilaç kategorisi" -f $sonuc.Count, @($sonuc | Where-Object { $_.y -eq $simdi }).Count, $kat.Count)
 }
 

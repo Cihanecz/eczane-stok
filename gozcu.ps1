@@ -1,4 +1,4 @@
-﻿# Eczane Stok — gözcü. Windows açılınca gizli başlar; Rx'e giriş yapılınca (saat fark etmez) günde bir kez toplayıcıyı çalıştırır; depoları saatte bir okur.
+﻿# Eczane Stok — gözcü. Windows açılınca gizli başlar; Rx'e giriş yapılınca (saat fark etmez) günde bir kez toplayıcıyı çalıştırır; depoları günde 2 kez (08:30, 13:30) okur.
 $KOK = "C:\EczaneStok"
 $RX_ANA = "RxMediaPharma Eczane Y"   # ana pencere adı bununla başlar (Türkçe harfe güvenilmez; giriş ekranı eşleşmez)
 Add-Type @"
@@ -146,7 +146,7 @@ function AksamBak {
 }
 Log "Gözcü başladı"
 $deneme = @{}
-$depoSon = [datetime]::MinValue
+$depoSon = [datetime]::MinValue; $depoAd = ""; $depoN = 0
 $tur = 0
 while ($true) {
   # 60 sn'lik ana döngü; arada 15 sn'de bir sepet isteklerine bak
@@ -155,10 +155,11 @@ while ($true) {
   OtoGuncelle
   YedekBak
   AksamBak
-  # Depolar (Rx'e dokunmaz): depo kaydı (depo.dat) VEYA eklenti-aktif işareti (depo-aktif.txt) varsa 08:00-21:00 arası saatte bir fiyat/MF çek
-  $h = (Get-Date).Hour
-  if (((Test-Path (Join-Path $KOK "depo.dat")) -or (Test-Path (Join-Path $KOK "depo-aktif.txt"))) -and $h -ge 8 -and $h -lt 21 -and ((Get-Date) - $depoSon).TotalMinutes -ge 60) {
-    $depoSon = Get-Date
+  # Depolar (Rx'e dokunmaz): depo kaydı (depo.dat) VEYA eklenti-aktif işareti (depo-aktif.txt) varsa GÜNDE 2 KEZ fiyat/MF çek: 08:30 ve 13:30 (bilgisayar kapalıysa açılınca). Başarılıysa toplayıcı işaret dosyası bırakır; olmazsa 30 dk arayla en çok 3 deneme
+  $ds = (Get-Date).TimeOfDay.TotalHours; $dilim = if ($ds -ge 13.5) { "OS" } elseif ($ds -ge 8.5) { "SA" } else { "" }
+  $dAd = (Get-Date).ToString("yyyy-MM-dd") + "-" + $dilim; if ($dAd -ne $depoAd) { $depoAd = $dAd; $depoN = 0; $depoSon = [datetime]::MinValue }
+  if (((Test-Path (Join-Path $KOK "depo.dat")) -or (Test-Path (Join-Path $KOK "depo-aktif.txt"))) -and $dilim -and $ds -lt 21 -and $depoN -lt 3 -and ((Get-Date) - $depoSon).TotalMinutes -ge 30 -and -not (Test-Path (Join-Path $KOK "depo-cekim-$dAd.txt"))) {
+    $depoSon = Get-Date; $depoN++
     $null = (New-Object -ComObject WScript.Shell).Run("powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$KOK\toplayici.ps1`" -Asama depo", 0, $false)   # gercekten gizli: pencere parlamasin
   }
   $bugun = (Get-Date).ToString("yyyy-MM-dd")

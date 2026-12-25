@@ -493,6 +493,7 @@ html[data-tema="karanlik"]{--kenar:#3B4B44;--g1:0 1px 2px rgba(0,0,0,.4),0 3px 1
   .is:hover,.yildiz:hover{border-color:var(--yesil-koyu)}}
 .satir:not(.bas):active,.dl-s:active,.nv-satir:not(.bas):active{transform:scale(.985)}
 @media (max-width:760px){.satir,.satir:last-child,.satir.dort{padding:12px 14px}.is,.is:last-child{padding:12px}}
+@media (min-width:1000px) and (max-width:1420px){.menu{gap:4px}.menu .ust-dugme{padding:7px 5px;font-size:12px;gap:4px}.menu .one{padding:9px 7px;font-size:13px}}
 @media (max-width:640px){.ust-sag{margin-left:auto}.menu{order:10;gap:5px}.menu .one,.menu .ust-dugme{padding:8px 7px;font-size:14px}.menu .one + .ust-dugme:not(.one){margin-left:0}.bilgiler{gap:9px}}
 /* küçük animasyonlar (iş bekletmez) */
 .hcip,.wa,.sepet-d,.mini,.h-sekme,.is,.yildiz{transition:transform .13s ease}
@@ -515,6 +516,23 @@ html[data-tema="karanlik"]{--kenar:#3B4B44;--g1:0 1px 2px rgba(0,0,0,.4),0 3px 1
 .gx{background:none;border:0;font-size:22px;line-height:1;cursor:pointer;color:var(--soluk);padding:8px}
 .gk{position:relative;width:44px;height:44px;flex:none;display:grid;place-items:end center} .gk b{font-size:32px;line-height:1;position:relative;animation:kutuAc .55s ease .25s both} .gk i{position:absolute;left:50%;top:0;margin-left:-9px;font-size:18px;line-height:1;font-style:normal;animation:ilacCik .6s ease-out .45s both}
 @keyframes geldiGel{from{opacity:0;transform:translateX(30px)}} @keyframes kutuAc{30%{transform:rotate(-8deg)}60%{transform:rotate(7deg)}} @keyframes ilacCik{from{opacity:0;transform:translateY(20px) scale(.5)}60%{opacity:1;transform:translateY(-6px)}}
+/* Ne Alalım */
+.on-tab{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:6px 0 10px}
+.on-t{display:flex;flex-direction:column;gap:4px;align-items:flex-start;padding:12px 14px;border:1.5px solid var(--kenar);border-radius:var(--kose);background:var(--yuzey);box-shadow:var(--g1);font-size:14px;color:var(--murekkep);cursor:pointer;text-align:left}
+.on-t b{font-size:22px;line-height:1.1}.on-t.sec{border-color:var(--yesil);background:var(--yesil-acik)}
+.on-acik{color:var(--soluk);font-size:14px;margin:0 0 12px}
+.on-l{display:grid;gap:10px}.on-s{border:1.5px solid var(--kenar);border-radius:var(--kose);background:var(--yuzey);box-shadow:var(--g1);padding:12px 14px}.on-s.sec{border-color:var(--yesil);background:var(--yesil-acik)}
+.on-ust{display:flex;align-items:center;gap:10px}.on-kutu{flex:none;width:28px;height:28px;border:2px solid var(--yesil);border-radius:8px;background:var(--yuzey);color:#fff;font-weight:700;font-size:16px;cursor:pointer;padding:0}.on-s.sec .on-kutu{background:var(--yesil)}
+.on-ad{flex:1;min-width:0;text-align:left;border:0;background:none;color:var(--murekkep);font:inherit;font-weight:650;font-size:15.5px;cursor:pointer;padding:4px 0}.on-stok{font-size:13.5px;color:var(--soluk);white-space:nowrap}.on-bit{color:var(--kirmizi)}
+.on-satis{font-size:14px;color:var(--soluk);margin-top:5px}.on-satis b{color:var(--murekkep)}.on-et{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.on-op{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}.on-o{border:1.5px solid var(--kenar);border-radius:10px;background:var(--yuzey);color:var(--murekkep);padding:7px 11px;font-size:14px;cursor:pointer}.on-o small{color:var(--soluk)}.on-o.sec{border-color:var(--yesil);box-shadow:inset 0 0 0 1px var(--yesil)}
+.on-alt{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:9px;font-size:14px}.on-al{color:var(--yesil);font-size:15px}
+.on-say{display:flex;align-items:center;gap:8px;flex:none}.on-say button{width:32px;height:32px;border:1.5px solid var(--kenar);border-radius:9px;background:var(--yuzey);color:var(--murekkep);font-size:17px;cursor:pointer}
+#onBar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;z-index:40;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 20px);background:var(--yuzey);color:var(--murekkep);border:1.5px solid var(--yesil);border-radius:var(--kose);box-shadow:var(--g2);padding:10px 12px 10px 16px;font-size:14px}#onBar button{width:auto;margin:0;white-space:nowrap;padding:10px 14px}
+body[data-ekran="oneri"] #icerik{padding-bottom:90px}body[data-ekran="oneri"] .sepet-not{bottom:84px}
+.on-ozet{max-height:44vh;overflow:auto;margin:10px 0;text-align:left;font-size:14px}.on-ozet div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--cizgi)}.on-ozet b{white-space:nowrap}
+.on-ayar{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-bottom:12px}.on-ayar label{flex:1 1 240px;font-size:13px;color:var(--soluk)}.on-ayar input{display:block;width:100%;margin-top:4px;padding:10px;border:1.5px solid var(--kenar);border-radius:10px;background:var(--yuzey);color:var(--murekkep);font:inherit;font-size:16px}.on-ayar .ana-dugme{width:auto;padding:11px 18px}
+@media (max-width:700px){.on-tab{grid-template-columns:repeat(2,1fr);gap:8px}.on-t{padding:10px 12px}.on-ust{flex-wrap:wrap}.on-ad{flex:1 1 calc(100% - 44px)}.on-kutu~.on-stok{margin-left:38px}#onBar{width:calc(100vw - 20px);flex-wrap:wrap;justify-content:flex-end}#onBar>span{flex:1 1 100%}}
 @media (prefers-reduced-motion:reduce){#icerik *,#kayitDurum,.geldi-not,.gk *,.zipla{animation:none!important}}
 @media print{.ust,#geldiKutu{display:none}}
 </style>
@@ -556,6 +574,7 @@ html[data-tema="karanlik"]{--kenar:#3B4B44;--g1:0 1px 2px rgba(0,0,0,.4),0 3px 1
         <button class="ust-dugme" id="cikis" type="button" aria-label="Çıkış" title="Çıkış"><span>🚪</span><span class="ek-yazi">Çıkış</span></button>
       </div>
       <nav class="menu" aria-label="Bölümler">
+        <button class="ust-dugme hasta one" id="alimDugme" type="button" aria-label="Ne Alalım"><span>🛍️</span><span class="ek-yazi">Ne Alalım</span></button>
         <button class="ust-dugme hasta one" id="ilacDugme" type="button" aria-label="İlaçlar"><span>🔍</span><span class="ek-yazi">İlaçlar</span></button>
         <button class="ust-dugme hasta one" id="puanDugme" type="button" aria-label="Puan"><span>🎁</span><span class="ek-yazi">Puan</span></button>
         <button class="ust-dugme hasta one" id="primDugme" type="button" aria-label="Prim / En İyi Aktivite"><span>🏆</span><span class="ek-yazi">Prim</span></button>
@@ -663,7 +682,7 @@ async function onbellek(key, uret){
   try{ return await is; } finally { _UCUS.delete(mk); }
 }
 // Çıkışta maliyet/kâr içeren önbellekler silinir
-function onbellekTemizle(){ _BELLEK.clear(); ANA=null; UK.clear(); ["toplam_olu","toplam_hic","liste_miad","liste_olu","liste_hic","liste_fazla","liste_bitiyor","liste_kalacak","liste_kazandiran"].forEach(k=>idbSil("ob_"+k)); }
+function onbellekTemizle(){ _BELLEK.clear(); ANA=null; UK.clear(); _YA.clear(); ON.v=ON.l=null; ON.sec.clear(); idbSil("ay_depo_fiyat"); ["toplam_olu","toplam_hic","liste_miad","liste_olu","liste_hic","liste_fazla","liste_bitiyor","liste_kalacak","liste_kazandiran"].forEach(k=>idbSil("ob_"+k)); }
 
 /* ---------- hızlı ürün listesi (arama cihazda) ----------
    Satır: [barkod, ad, stok, adet_90, psf]. Maliyet, kâr, hasta bilgisi YOK.
@@ -990,6 +1009,7 @@ function yonlendir(){
   const _base = h.split("/")[0] || "";
   if(["","neverelim","ilacbul","muadil","hastalar","siparis","depolar","sayim","puan","todo","mumessil"].includes(_base)) SON_BOLUM = _base;
   if(_base==="ilaclar") SON_BOLUM = location.hash.slice(1);
+  if(_base==="oneri") SON_BOLUM = "oneri"; $("#alimDugme").classList.remove("aktif");
   if(h.startsWith("urun/")) return urunKarti(h.slice(5));
   if(h.startsWith("liste/")) return liste(h.slice(6));
   if(h==="oneri") return oneriSayfasi();
@@ -1120,7 +1140,6 @@ function anaCiz({a:o, P, olu, hic}){
   const tahmin = o.bu_ay_ciro / bugun.getDate() * gunSayisi;
 
   const isler = [
-    {k:"oneri", renk:"#0EA5A4", ad:"Bugün ne alalım?", ac:"Bitmek üzere olanlar, kaç kutu ve hangi depodan", sayi:null},
     {k:"miad", renk:"var(--kirmizi)", ad:"Miadı 3 ay içinde dolacak", ac:"Önce bunları ver ya da iade et", sayi:o.miad_90_kutu, birim:"kutu", tl:o.miad_90_tl, tlNot:"PSF"},
     {k:"olu", renk:"var(--amber)", ad:"6 aydır hiç satmayan", ac:"Rafta duran para", sayi:olu?olu.kalem:o.olu_kalem, birim:"ürün", tl:olu?olu.tl:o.olu_tl, tlNot:"maliyet", gizli:true},
     {k:"hic", renk:"#C2410C", ad:"Hiç satmayanlar", ac:"1 aydan uzun süredir elde, hiç satılmamış", sayi:hic?hic.kalem:null, birim:"ürün", tl:hic?hic.tl:null, tlNot:"maliyet", gizli:true},
@@ -1338,73 +1357,207 @@ async function kalacakHesapla(){
 async function yedekNotu(){ const yon=YON; try{ const r=await ayarOku("yedek_durum"); if(!r || yon!==YON) return; const d=JSON.parse(r.deger), gun=-gunFarki(d.zaman);
     let n=$("#yedekNot"); if(!n){ n=document.createElement("p"); n.id="yedekNot"; n.className="alt-not"; n.style.cssText="text-align:center;margin-top:14px"; $("#icerik").appendChild(n); }
     n.innerHTML = gun>=4 ? `<span style="color:var(--amber)">⚠️ ${sayi(gun)} gündür yedek alınmadı, eczane bilgisayarı açık mı?</span>` : `💾 Son yedek: ${tarihSaat(d.zaman)}`; }catch(e){} }
-/* ---------- BUGÜN NE ALALIM: satış hızı + mevsim + stok + depo fiyatından sipariş önerisi (yalnız okur; sepete 🛒 ile kullanıcı ekler) ---------- */
-let ON_GUN = 15, ON_TUM = false;
-try{ const g=+localStorage.getItem(ANAHTAR("oneriGun")); if([7,15,30].includes(g)) ON_GUN=g; }catch(e){}
-const oneriAday = () => onbellek("oneri_aday", async()=>{ const l=[];
-  for(let i=0;i<40000;i+=1000){ const { data, error } = await db.from("urun_ozet").select("barkod,ad,stok,adet_90,adet_365,psf,son_satis").gte("adet_90",6).order("barkod").range(i,i+999); if(error) throw error; l.push(...data); if(data.length<1000) break; }
-  // 7 günden az yetecekler; 45 gündür hiç satmayan (bırakılmış olabilir) önerilmez
-  return l.filter(u=>u.barkod && Math.max(0,u.stok||0) < u.adet_90/90*7 && (!u.son_satis || gunFarki(u.son_satis) >= -45)); });
-// mevsim katsayısı: önümüzdeki ay, son 3 aya göre ne kadar satar (12 ayın dağılımından; 0,6-1,6 arası)
-const oneriMevsim = () => onbellek("oneri_mevsim_"+new Date().getMonth(), async()=>{ const k={};
-  const l=(await oneriAday()).filter(u=>(u.adet_365||0)>=36).sort((a,b)=>b.adet_90-a.adet_90).slice(0,120);
-  for(let i=0;i<l.length;i+=6) await Promise.all(l.slice(i,i+6).map(async u=>{ const { data } = await db.rpc("urun_aylik",{ p_barkod:u.barkod }); if(!data || data.length<12) return;
-    const ay=Array(12).fill(0); for(const a of data) ay[new Date(a.ay).getMonth()] += Number(a.adet)||0;
-    const m=new Date().getMonth(), son=(ay[(m+11)%12]+ay[(m+10)%12]+ay[(m+9)%12])/3, gel=ay[(m+1)%12]; if(son>=3) k[u.barkod]=Math.min(1.6,Math.max(0.6,gel/son)); }));
-  return k; });
-function oneriHesap(u, kats, depo, gun){
-  const kat=kats[u.barkod]||1, hiz=u.adet_90/90*kat, st=Math.max(0,u.stok||0), gerek=Math.max(1,Math.ceil(hiz*gun-st));
-  let en=null;
-  if(depo) for(const k of ["as","sn","bek"]){ const d=depo[k]; if(!d || d.s===0) continue;
-    const sec=[...depoSecenekler(d)]; if(d.d>0 && !sec.some(o=>o.a===1 && !o.m)) sec.push({a:1,m:0,n:d.d});
-    for(const o of sec){ const kutu=o.a+(o.m||0), kac=Math.min(99,Math.ceil(gerek/kutu)), top=kac*kutu;
-      if(top>gerek+1 && (st+top)/hiz > Math.max(45,gun*1.5)) continue;       // MF için gereğinden fazla aldırma
-      if(!en || o.n<en.n-0.005 || (Math.abs(o.n-en.n)<=0.005 && top<en.top)) en={ k, a:o.a, m:o.m||0, n:o.n, kac, top }; } }
-  return { u, kat, hiz, st, gerek, en, yeter:Math.floor(st/hiz) };
+/* ---------- NE ALALIM: satış hızı + mevsim + ödeme günü + SGK/elden payı + depo MF'lerinden alım önerisi (sepete kullanıcı gönderir, siparişi depoda kendisi onaylar) ---------- */
+const ON = { tab:"al", v:null, l:null, sec:new Map(), op:new Map(), kat:new Map(), tum:{}, y:0, ayar:{ faiz:4, iki:["mounjaro","wegovy","vegovy","ozempic","saxenda"] }, ayarAcik:false };
+const _YA = new Map();
+// ayar satırları cihazda saklanır; buluttaki değişmediyse yeniden inmez
+async function ayarSurumlu(keys){
+  const { data, error } = await db.from("ayar").select("anahtar,guncelleme").in("anahtar", keys); if(error) throw error; const out={};
+  await Promise.all(keys.map(async k=>{ const s=(data||[]).find(x=>x.anahtar===k); if(!s){ out[k]=null; return; }
+    let o=_YA.get(k); if(!o || !s.guncelleme || o.g!==s.guncelleme){ o=await idbOku("ay_"+k); if(!o || !s.guncelleme || o.g!==s.guncelleme){ const r=await ayarOku(k); let v=null; try{ v=r?JSON.parse(r.deger):null; }catch(e){} o={ g:r?r.guncelleme:null, v }; idbYaz("ay_"+k, o); } _YA.set(k,o); }
+    out[k]=o.v; })); return out;
 }
+const oneriUrun = () => onbellek("oneri_urun", async()=>{ const l=[];
+  for(let i=0;i<40000;i+=1000){ const { data, error } = await db.from("urun_ozet").select("barkod,ad,stok,adet_90,adet_365,psf,son_satis,son_alis").gte("adet_90",4).order("barkod").range(i,i+999); if(error) throw error; l.push(...data); if(data.length<1000) break; }
+  return l.filter(u=>u.barkod); });
+// Son 90 günde kaç AYRI günde satıldı: çok kişiye mi gidiyor, tek siparişlik mi. Eczane bilgisayarı yazar; henüz yazmadıysa yalnız bitmiş ürünler için buradan sayılır.
+const ON_GUNSAY = 6;
+async function onGunler(urun, satis){
+  const b=urun.filter(u=>{ const y=onYok(u); return y>=YOK_BAS && y<=YOK_SON && !(satis[u.barkod] && satis[u.barkod][7]!==undefined); }).map(u=>u.barkod); if(!b.length) return {};
+  return onbellek("oneri_gun", async()=>{ const m={}, bas=gunStr(Date.now()-90*864e5); for(let i=0;i<b.length;i+=100) for(let o=0;o<20000;o+=1000){ const { data, error }=await db.from("satis").select("barkod,tarih").in("barkod",b.slice(i,i+100)).gte("tarih",bas).order("id").range(o,o+999); if(error) throw error; for(const x of data) (m[x.barkod] ||= {})[String(x.tarih).slice(0,10)]=1; if(data.length<1000) break; }
+    return Object.fromEntries(b.map(k=>[k,Object.keys(m[k]||{}).length])); });
+}
+async function onVeri(){
+  const eksik=[], [urun, ay, sepet] = await Promise.all([ oneriUrun(), ayarSurumlu(["depo_fiyat","oneri_satis","oneri_sgk","alim_son","oneri_ayar"]).catch(()=>{ eksik.push("depo fiyatları"); return {}; }), sepetListe().catch(()=>{ eksik.push("sepet kayıtları"); return []; }) ]);
+  if(ay.oneri_ayar && !ON.ayarAcik) Object.assign(ON.ayar, ay.oneri_ayar);
+  const satis=(ay.oneri_satis||{}).s||{}, gunler=await onGunler(urun, satis).catch(()=>{ eksik.push("satış günleri"); return {}; });
+  return { gunler, urun, sepet, eksik, depo:ay.depo_fiyat, satis, sgk:(ay.oneri_sgk||{}).s||null, alim:(ay.alim_son||{}).ilac||{}, an:Date.now() };
+}
+const onIki = ad => { const a=araMetni(ad); return ON.ayar.iki.some(x=>x && a.includes(araMetni(x))); };
+// ay içinde alınan mal, ay bittikten sonraki 3. (zayıflama ilaçlarında 2.) ayın 15'inde ödenir
+const onOdeme = ad => { const b=new Date(); return new Date(b.getFullYear(), b.getMonth()+(onIki(ad)?2:3), 15); };
+const onGunSay = d => { const b=new Date(); b.setHours(0,0,0,0); return Math.round((d-b)/864e5); };
+let ON_TAK=null;   // d gün sonra satılan malın parası kaç gün sonra gelir (SGK +3 ay, sigorta +2 ay, ayın 15'i)
+function onTakvim(){ const g=gunStr(new Date()); if(ON_TAK && ON_TAK.g===g) return ON_TAK; const b=new Date(); b.setHours(0,0,0,0); const S=[],D=[];
+  for(let i=0;i<=420;i++){ const t=new Date(b.getFullYear(), b.getMonth(), b.getDate()+i); S.push(Math.round((new Date(t.getFullYear(),t.getMonth()+3,15)-b)/864e5)); D.push(Math.round((new Date(t.getFullYear(),t.getMonth()+2,15)-b)/864e5)); }
+  return ON_TAK={ g, S, D, ay:Math.round((new Date(b.getFullYear(),b.getMonth()+1,1)-b)/864e5) }; }
+// satışın kime yapıldığı: toplam = SGK + diğer reçete + elden
+function onKanal(u, V){
+  const top=Math.max(1,Math.round(u.adet_90||0)), s=V.satis[u.barkod], g=V.sgk ? (V.sgk[u.barkod]||V.sgk["0"+u.barkod]||V.sgk[barYalin(u.barkod)]||[0,0]) : null;
+  let rec = s ? Math.max(0,Math.round(s[0]||0)) : g ? g[0]+g[1] : null; if(rec===null) return { top, tur:0, pay:0.5, dp:0 };
+  rec=Math.min(top,rec); if(!g || (rec>0 && !(g[0]+g[1]))) return { top, tur:rec?1:2, rec, sgk:0, dig:0, el:top-rec, pay:rec/top, dp:0 };
+  const sgk = rec ? Math.round(rec*g[0]/(g[0]+g[1])) : 0; return { top, tur:2, rec, sgk, dig:rec-sgk, el:top-rec, pay:sgk/top, dp:(rec-sgk)/top };
+}
+// aynı MF için depodaki fiyat vadeye göre değişir: ödeme gününe en yakın vadeli fiyat alınır
+function onSecenek(d, hedefV){
+  const m=new Map(); for(const o of (d.mf||[])){ if(!(o.n>0) || !(o.a>0)) continue; const k=o.a+"+"+(o.m||0), e=m.get(k), f=Math.abs((Number(o.v)||0)-hedefV); if(!e || f<e.f-0.5 || (Math.abs(f-e.f)<=0.5 && o.n<e.n)) m.set(k,{ a:o.a, m:o.m||0, n:o.n, f }); }
+  const l=[...m.values()]; if(d.d>0 && !l.some(o=>o.a===1 && !o.m)) l.push({ a:1, m:0, n:d.d }); return l;
+}
+// stoğu biten ilaç kaç gündür yok (son satış günü = bittiği gün; sonra alış girildiyse 0)
+const onYok = u => (Number(u.stok)||0)>0 || !u.son_satis || (u.son_alis && String(u.son_alis).slice(0,10)>String(u.son_satis).slice(0,10)) ? 0 : Math.max(0,-gunFarki(u.son_satis));
+const onSakin = u => !!u.ek;   // yalnız hasta beklediği için listeye giren ürün
+const YOK_BAS=5, YOK_SON=50;   // bittikten 5 gün sonra "Gelmiyor"a girer, 45 gün daha izlenir
+function onHesap(u, V, dm){
+  const s=V.satis[u.barkod], K=onKanal(u,V), yok=onYok(u), h0=(u.adet_90||0)/(90-(yok>=5?Math.min(60,yok):0)), T=onTakvim(); let kat=1, uzun=1;
+  if(s && (s[2]||0)>=6 && h0>0){ kat=Math.min(1.6,Math.max(0.6,(s[1]||0)/60/h0)); uzun=Math.min(1.5,Math.max(0.5,s[2]/180/h0)); }   // geçen yılın aynı dönemi
+  const hiz=Math.max(0.005,h0*kat), st=Math.max(0,Number(u.stok)||0), gun=st/hiz, ode=onGunSay(onOdeme(u.ad)), agir=K.pay>=0.6;
+  const hedef=agir ? Math.max(7,T.ay) : Math.min(30,ode), gerek=Math.max(1,Math.ceil(hiz*hedef-st));
+  let sinir=ode*(1-0.3*K.pay); const duy=dm.get(u.barkod), kdv=1+depoKdv(duy)/100;
+  const ham=[]; let taban=null;
+  if(duy) for(const k of ["as","sn","bek"]){ const d=duy[k]; if(!d || d.s===0) continue; for(const o of onSecenek(d, ode)){ ham.push({ ...o, k }); if(!o.m && o.a===1 && (taban===null || o.n<taban)) taban=o.n; } }
+  // MF geçmişi: ortanca ve en iyi oran (100 kutuda kaç bedava)
+  const alt6=ham.filter(o=>o.m && (st+o.a+o.m)/hiz<=180), simdi=alt6.length?Math.max(...alt6.map(o=>100*o.m/o.a)):0, tip=s && s[6]>=3 ? s[3] : null;
+  const ates = tip!==null && simdi>=tip+8 && simdi>=10, kotu = tip!==null && tip>=8 && simdi<=tip-6;
+  if(ates && uzun>=0.85) sinir=Math.max(sinir,180); else if(kotu) sinir=Math.min(sinir,Math.max(20,hedef*1.3));
+  const bekleme = (Q,n) => { let c=0; const ad=Q>120?Math.ceil(Q/120):1; for(let i=0;i<Q;i+=ad){ const t=(st+i+0.5)/hiz, x=Math.min(420,Math.floor(t)); c+=ad*(K.pay*Math.max(0,T.S[x]-ode)+K.dp*Math.max(0,T.D[x]-ode)+(1-K.pay-K.dp)*Math.max(0,t-ode)); } return c/30*n*(Number(ON.ayar.faiz)||0)/100; };
+  const mp=new Map(); for(const o of ham){ const id=o.a+"+"+o.m, e=mp.get(id); if(!e || o.n<e.n-0.005) mp.set(id,o); }
+  const op=[...mp.values()].map(o=>{ const Q=o.a+o.m, kac=o.m||o.a>1 ? Math.min(99,Math.max(1,Math.ceil((gerek-0.5)/Q))) : gerek, top=Q*kac;
+    return { ...o, id:o.k+"|"+o.a+"|"+o.m, kac, top, gun:Math.round((st+top)/hiz), net:Math.round(((taban||o.n)-o.n)*kdv*top-bekleme(top,o.n*kdv)), nk:o.n*kdv }; }).sort((a,b)=>a.top-b.top || a.n-b.n);
+  const uyan=op.filter(o=>o.gun<=sinir+1), sirala=(a,b)=>b.net-a.net || a.n-b.n || a.top-b.top;
+  let en=[...uyan].sort(sirala)[0] || op.filter(o=>!o.m && o.a===1)[0] || null; if(en && en.net<0){ const t=op.find(o=>!o.m && o.a===1); if(t) en=t; }
+  const risk = uzun>=0.85 && !kotu ? op.filter(o=>o.m && o.gun>sinir+1 && o.gun<=180 && o.net>=Math.max(50,o.top*o.nk*0.04) && (!en || o.net>en.net)).sort(sirala)[0]||null : null;
+  const varD=duy?["as","sn","bek"].filter(k=>duy[k] && duy[k].s===1):[];
+  const gs=s && s[7]!==undefined ? s[7] : (V.gunler||{})[u.barkod], tek=gs!==undefined && gs<ON_GUNSAY && !onSakin(u);
+  return { gs, tek, yok, varD, u, K, kat, uzun, hiz, st, gun, ode, agir, hedef, gerek, sinir, op, en, risk, ates, kotu, tip, simdi, eniyi:s?s[4]:null, eniyiAy:s?s[5]:"", dv:!!duy, oran:en&&taban?1-en.n/taban:0 };
+}
+// hasta bekleyen ilaçlar: açık siparişler + raporlu hastalardan günü gelenler (yalnız sayı; hasta verisi zaten cihazda açıksa)
+function onBekleyen(){
+  const b=new Map(), a=new Map(), ek=(m,k,kim)=>{ if(!k) return; if(!m.has(k)) m.set(k,new Set()); m.get(k).add(kim); };
+  if(S.yuklu) for(const o of S.kayit) if(o.durum==="verildi") for(const x of (o.ilac||[])) if(x.bar && !x.geldi) ek(b, barYalin(x.bar), "s"+o.id);
+  if(H.anahtar && H.veri) for(const r of (H.veri.ilac||[])){ if(!r.yaz || !r.ilac) continue; const g=gunFarki(r.yaz); if(g<-7 || g>3 || (H.durum[r.p]||{}).aramayin) continue; ek(a, araMetni(r.ilac), "h"+r.p); }
+  return u => { const x=b.get(barYalin(u.barkod)), y=a.get(araMetni(u.ad)); return { sip:x?x.size:0, rap:y?y.size:0 }; };
+}
+function onListe(V){
+  const dm=new Map(((V.depo&&V.depo.u)||[]).map(u=>[u.b,u])), bek=onBekleyen(), var_=new Set(V.urun.map(u=>barYalin(u.barkod)));
+  const sv=new Date(_SURUM), stokGun=isNaN(sv)?gunStr(new Date()):gunStr(sv), sepette=new Map();
+  for(const x of V.sepet) if(x.tip!=="ara" && x.durum!=="hata" && Date.now()-new Date(x.zaman)<2*864e5) sepette.set(x.barkod,(sepette.get(x.barkod)||0)+((x.a||0)+(x.m||0))*(x.kat||1));
+  const az=[], hepsi=V.urun.slice();
+  if(HL) for(const r of HL){ if(var_.has(barYalin(r[0]))) continue; const u=hlSatir(r), w=bek(u); if(w.sip || (w.rap && (Number(u.stok)||0)<w.rap)) hepsi.push({ ...u, ek:1 }); else if(u.adet_90>0 && (Number(u.stok)||0)<u.adet_90/90*7) az.push(u); }
+  const O={ al:[], mf:[], risk:[], az:[], yol:[], yok:[] };
+  for(const u of hepsi){ const r=onHesap(u,V,dm), a=V.alim[u.barkod], w=bek(u); r.bek=w; r.kisi=w.sip+w.rap;
+    r.not = sepette.has(u.barkod) ? `🛒 son 2 günde ${sayi(sepette.get(u.barkod))} kutu sepete gönderildi` : a && a.t>=stokGun ? "📦 yeni alış girilmiş"+(a.d?" ("+adKisalt(a.d)+")":"") : "";
+    const birak=u.son_satis && gunFarki(u.son_satis)<-45, acil=r.gun<7 && !birak, bekler=w.sip>0 || (w.rap>0 && r.st<w.rap);
+    if(r.gs>=ON_GUNSAY && r.yok>=YOK_BAS && r.yok<=YOK_SON && r.hiz/r.kat*30>=3){ O.yok.push(r); if(!r.varD.length && !w.sip) continue; }
+    if((acil && !r.tek && (u.adet_90>=9 || r.gs>=ON_GUNSAY && r.yok>=YOK_BAS && r.hiz/r.kat*30>=3)) || bekler){ (r.not?O.yol:O.al).push(r); if(r.not) continue; }
+    else if(acil){ if(r.not) O.yol.push(r); else O.az.push(r); continue; }
+    if(birak || r.not || r.tek) continue;
+    if(r.gun>=7 && r.en && r.en.m && r.en.net>0 && r.oran>=0.05 && u.adet_90>=6) O.mf.push(r);
+    if(r.risk && u.adet_90>=9) O.risk.push(r); }
+  for(const u of az) O.az.push({ ...onHesap(u,V,dm), bek:{sip:0,rap:0}, kisi:0, not:sepette.has(u.barkod)?"🛒 sepete gönderildi":"" });
+  O.al.sort((a,b)=>(b.bek.sip>0)-(a.bek.sip>0) || (b.kisi>0)-(a.kisi>0) || (b.st<=0)-(a.st<=0) || b.hiz-a.hiz);
+  O.yok.sort((a,b)=>(b.varD.length>0)-(a.varD.length>0) || (b.kisi>0)-(a.kisi>0) || b.hiz-a.hiz);
+  O.mf.sort((a,b)=>b.ates-a.ates || b.en.net-a.en.net); O.risk.sort((a,b)=>b.ates-a.ates || b.risk.net-a.risk.net); O.az.sort((a,b)=>b.hiz-a.hiz);
+  return O;
+}
+const ON_TAB = { al:["🔴","Bugün al","Çok satan ve bitenler. Hasta bekleyen en üstte."], mf:["🎁","MF fırsatı","Ödeme gününe kadar satılıp biter, MF'si kâr kalır."], risk:["🎲","Risk al","Uzun sürede biter (en çok 6 ay) ama MF'si beklemeye değer."], yok:["⏳","Gelmiyor","Çok gidiyordu, bitti ve 5 gündür gelmedi. 45 gün daha burada izlenir; gelince ya da süre dolunca kendiliğinden düşer."], az:["💤","Az satanlar","3 ayda 9 kutudan az satan ya da yalnız 1-2 hastaya giden, biten ürünler."], yol:["🚚","Yolda","Sepete gönderilmiş ya da alışı girilmiş, yeniden önerilmez."] };
+const onSure = g => g<75 ? g+" gün" : (g/30).toLocaleString("tr-TR",{maximumFractionDigits:1})+" ay";
+function onSecili(r, tab){ const id=ON.op.get(r.u.barkod); return r.op.find(o=>o.id===id) || (tab==="risk" ? r.risk : null) || r.en; }
+const onKat = (r,o) => o ? (ON.kat.get(r.u.barkod+"|"+o.id) || o.kac) : 1;
+function onSatir(r, tab){
+  const b=kacis(r.u.barkod), o=onSecili(r,tab), kac=onKat(r,o), Q=o?(o.a+o.m)*kac:0, K=r.K, sec=ON.sec.has(r.u.barkod), gun=o?Math.round((r.st+Q)/r.hiz):0;
+  const satis = `Son 3 ay <b>${sayi(K.top)} kutu</b>` + (K.tur===2 ? `: ${[K.sgk?`🧾 SGK <b>${sayi(K.sgk)}</b>`:"", K.el?`💵 Elden <b>${sayi(K.el)}</b>`:"", K.dig?`📄 Diğer reçete <b>${sayi(K.dig)}</b>`:""].filter(Boolean).join(" · ")}` : K.tur===1 ? `: 🧾 Reçeteli <b>${sayi(K.rec)}</b> · 💵 Elden <b>${sayi(K.el)}</b>` : "");
+  const et=[]; if(tab==="yok"){ et.push(["kirmizi",`⏳ ${r.yok} gündür gelmedi`]); et.push(r.varD.length?["yesil",`🟢 Şimdi depoda var: ${r.varD.map(k=>DEPO_AD[k]).join(", ")}`]:["",r.dv?"depolarda görünmüyor":"depo listesinde yok, ara"]); et.push(["",`ayda ~${sayi(Math.max(1,Math.round(r.hiz/r.kat*30)))} kutu gidiyordu${r.u.son_alis?" · son alış "+tarih(r.u.son_alis):""}`]); et.push(["",`${YOK_SON-r.yok} gün daha izlenir`]); }
+  if(r.bek.sip) et.push(["kirmizi",`👥 ${r.bek.sip} sipariş bekliyor`]); if(r.bek.rap) et.push(["kirmizi",`👥 ${r.bek.rap} raporlu hasta`]);
+  if(r.ates) et.push(["amber",`🔥 Genelde ${r.tip?"%"+sayi(r.tip)+" MF":"MF yok"}, bugün %${sayi(Math.round(r.simdi))}`]); if(r.kotu) et.push(["",`Genelde %${sayi(r.tip)} MF oluyor, şimdilik az al`]);
+  if(r.tek && tab==="az") et.push(["",`3 ayda yalnız ${r.gs} gün satıldı, 1-2 hastaya gidiyor`]);
+  if(r.kat>=1.15) et.push(["yesil","📈 mevsimi geliyor"]); else if(r.kat<=0.85) et.push(["","📉 mevsimi geçiyor"]);
+  if(r.agir && onTakvim().ay<=10 && tab==="al") et.push(["",`SGK ağırlıklı: ay başında yeniden al, 1 ay geç ödersin`]);
+  let op=r.op.filter(x=>x.gun<=200 || x===o); if(op.length>6){ const k=new Set([o,r.en,r.risk]); op=op.filter(x=>k.has(x)).concat(op.filter(x=>!k.has(x)).sort((x,y)=>y.net-x.net)).slice(0,6).sort((x,y)=>x.top-y.top); }
+  return `<div class="on-s${sec?" sec":""}" data-onb="${b}">
+    <div class="on-ust">${o&&tab!=="yol"?`<button class="on-kutu" type="button" role="checkbox" aria-checked="${sec}" aria-label="Seç" data-on="sec">${sec?"✓":""}</button>`:""}<button class="on-ad" type="button" data-on="urun">${kacis(r.u.ad||r.u.barkod)}</button><span class="on-stok">${r.st>0?`stok <b>${sayi(r.st)}</b> · ${r.gun<1?"bugün biter":onSure(Math.floor(r.gun))+" yeter"}`:`<b class="on-bit">stok bitti</b>`}</span></div>
+    <div class="on-satis">${satis}</div>
+    ${et.length||r.not?`<div class="on-et">${(r.not?[["",r.not]]:[]).concat(et).map(([c,m])=>`<span class="hetk ${c}">${kacis(m)}</span>`).join("")}</div>`:""}
+    ${tab==="yol"?"":o?`<div class="on-op">${op.map(x=>`<button class="on-o${x.id===o.id?" sec":""}" type="button" data-on="op" data-id="${x.id}">${x.m?`<b>${x.a}+${x.m}</b>`:x.a>1?`<b>${x.a} adet</b>`:"<b>MF'siz</b>"}${x.id===(tab==="risk"?r.risk:r.en||{}).id?" 👍":""} <small>${x.gun>r.sinir+1&&x.m?"🎲 ":""}${onSure(x.id===o.id?gun:x.gun)}</small></button>`).join("")}</div>
+      <div class="on-alt"><span><b class="on-al">${sayi(Q)} kutu al</b> · ${DEPO_AD[o.k]}${o.m||o.a>1?` ${sayi(o.a*kac)}${o.m?"+"+sayi(o.m*kac):""}`:""} · tanesi ${tl(o.nk)}${o.m&&o.net>0?` · kazancın ~${tl(o.net/o.kac*kac)}`:""}</span><span class="on-say"><button type="button" data-on="eks" aria-label="Azalt">−</button><b>×${kac}</b><button type="button" data-on="art" aria-label="Artır">+</button></span></div>`
+      :`<div class="on-alt"><span><b class="on-al">${sayi(r.gerek)} kutu gerekiyor</b> <small>${r.dv?"depolarda uygun stok yok":"bugünkü depo listesinde yok"}</small></span><button class="sepet-d" type="button" data-on="ara">🏷️ Depolarda ara</button></div>`}
+  </div>`;
+}
+function onSecimler(){ const l=[]; for(const [b,t] of ON.sec){ const r=ON.R.get(b); const o=r&&onSecili(r,t); if(o) l.push({ r, o, kac:onKat(r,o) }); } return l; }
+function onBar(){
+  let n=$("#onBar"); const l=location.hash==="#oneri"?onSecimler():[]; if(!l.length){ if(n) n.remove(); return; }
+  if(!n){ n=document.createElement("div"); n.id="onBar"; n.onclick=e=>{ if(e.target.closest("[data-onbos]")){ ON.sec.clear(); onCiz(); } else if(e.target.closest("[data-ongon]")) onGonderSor(); }; document.body.appendChild(n); }
+  const dp={}; let tut=0; for(const x of l){ dp[x.o.k]=(dp[x.o.k]||0)+1; tut+=(x.o.a+x.o.m)*x.kac*x.o.nk; }
+  n.innerHTML=`<span><b>${l.length} ilaç</b> · ${Object.entries(dp).map(([k,v])=>DEPO_AD[k]+" "+v).join(" · ")} · ${tl(tut)}</span><button class="ikincil" type="button" data-onbos>Temizle</button><button class="ana-dugme" type="button" data-ongon>🛒 Sepete gönder</button>`;
+}
+function onCiz(){
+  const V=ON.v, O=ON.l, t=ON.tab, l=O[t], gor=ON.tum[t]?l:l.slice(0,t==="az"?40:25), D=V.depo, uy=[...V.eksik.map(x=>x+" okunamadı")];
+  if(D) for(const k of ["sn","bek"]) if(D[k] && D[k].durum && D[k].durum!=="ok" && D[k].durum!=="yarim") uy.push(`${DEPO_AD[k]} ${D[k].durum==="giris"?"girişi gerekiyor":"okunamadı"}, fiyatı ${D[k].zaman?tarihSaat(D[k].zaman):"eski"}`);
+  if(!V.sgk) uy.push("SGK ayrımı eczane bilgisayarından bekleniyor");
+  $("#icerik").innerHTML=`<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
+    <div class="liste-ust"><div><h1>🛍️ Ne Alalım?</h1><p>Bugün alınanın ödeme günü: <b>${onOdeme("").toLocaleDateString("tr-TR",{day:"numeric",month:"long"})}</b>${D?` · Depo fiyatları ${tarihSaat(D.zaman)}`:""}</p>${uy.length?`<p class="alt-not" style="color:var(--amber)">⚠️ ${uy.map(kacis).join(" · ")}</p>`:""}</div>
+      <div style="display:flex;gap:8px"><button class="ikincil" type="button" data-on="ayar" title="Ayarlar">⚙️</button>${l.length?`<button class="ikincil" type="button" data-on="excel">Excel'e indir</button>`:""}</div></div>
+    ${ON.ayarAcik?`<div class="kart on-ayar"><label>Paran 1 ay beklerse zararı (aylık %)<input id="onFaiz" type="number" min="0" max="20" step="0.5" value="${kacis(ON.ayar.faiz)}"></label><label>2 ay sonra ödenen ilaçlar (virgülle ayır)<input id="onIki" value="${kacis(ON.ayar.iki.join(", "))}"></label><button class="ana-dugme" type="button" data-on="ayarkaydet">Kaydet</button></div>`:""}
+    <div class="on-tab">${Object.entries(ON_TAB).map(([k,[s,a]])=>`<button type="button" class="on-t t-${k}${k===t?" sec":""}" data-on="tab" data-t="${k}"><span>${s} ${a}</span><b>${sayi(O[k].length)}</b></button>`).join("")}</div>
+    <p class="on-acik">${ON_TAB[t][2]}</p>
+    <div class="on-l">${gor.map(r=>onSatir(r,t)).join("")||`<div class="bos">${t==="al"?"Bugün acil alınacak ilaç yok. 👍":"Şu an burada ilaç yok."}</div>`}</div>
+    ${l.length>gor.length?`<button class="ikincil" type="button" data-on="tum" style="margin-top:12px">Hepsini göster (${sayi(l.length)})</button>`:""}
+    <p class="alt-not" style="margin-top:12px">Bu bir öneridir, siparişi depo ekranında sen onaylarsın. Çok alacağın malın miadını depoda kontrol et. Fiyatlar KDV dahil.</p>`;
+  onBar();
+}
+const onKoru = f => { const y=window.scrollY; SESSIZ_CIZ=true; f(); window.scrollTo(0,y); };
+function onKur(V){ ON.v=V; ON.l=onListe(V); ON.R=new Map(); for(const k in ON.l) for(const r of ON.l[k]) ON.R.set(r.u.barkod,r); for(const [b] of ON.sec){ const r=ON.R.get(b); if(!r || r.not) ON.sec.delete(b); } }
 async function oneriSayfasi(){
-  const yon=YON; if(!_BELLEK.has("oneri_aday::"+_SURUM)) yukleniyor();
-  let aday, depo=null, sepet=[], alim={}, eksik=[];
-  try{ [aday, depo, sepet, alim] = await Promise.all([ oneriAday(),
-    depoYukle().catch(()=>{ eksik.push("depo fiyatları"); return null; }), sepetListe().catch(()=>{ eksik.push("sepet kayıtları"); return []; }),
-    ayarOku("alim_son").then(r=>r?JSON.parse(r.deger).ilac||{}:{}).catch(()=>{ eksik.push("son alışlar"); return {}; }) ]); }
-  catch(e){ return yon===YON ? hataGoster(e) : undefined; }
-  if(yon!==YON) return;
-  const dm=new Map(((depo&&depo.u)||[]).map(u=>[u.b,u])), sepette=new Set(sepet.filter(x=>x.tip!=="ara" && x.durum!=="hata" && Date.now()-new Date(x.zaman)<2*864e5).map(x=>x.barkod));
-  const sv=new Date(_SURUM), stokGun = isNaN(sv) ? gunSonra(0) : `${sv.getFullYear()}-${String(sv.getMonth()+1).padStart(2,"0")}-${String(sv.getDate()).padStart(2,"0")}`;
-  let kats={}, hazir=_BELLEK.has("oneri_mevsim_"+new Date().getMonth()+"::"+_SURUM);
-  const ciz=()=>{
-    const l=aday.map(u=>{ const r=oneriHesap(u,kats,dm.get(u.barkod),ON_GUN), a=alim[u.barkod];
-      r.not = sepette.has(u.barkod) ? "🛒 son 2 günde sepete eklendi" : a && a.t>=stokGun ? "📦 yeni alış girilmiş"+(a.d?" ("+adKisalt(a.d)+")":"") : ""; return r; })
-      .sort((a,b)=>(!!a.not-!!b.not) || (a.st>0)-(b.st>0) || (a.st>0 ? a.yeter-b.yeter : 0) || b.hiz-a.hiz);
-    const yeni=l.filter(r=>!r.not).length, gor=ON_TUM?l:l.slice(0,60);
-    $("#icerik").innerHTML = `<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
-      <div class="liste-ust"><div><h1>Bugün ne alalım?</h1><p>Stoğu 7 günden az yetecek ${sayi(yeni)} ürün. Adetler satış hızına ve mevsime göre hesaplandı${hazir?"":" <small>(mevsim hesaplanıyor…)</small>"}.</p>
-        <p class="alt-not">Stok: ${isNaN(sv)?"—":tarihSaat(sv)}${eksik.length?` · <span style="color:var(--amber)">${eksik.join(", ")} okunamadı</span>`:""}</p></div>
-        ${l.length?`<button class="ikincil" type="button" id="onExcel">Excel'e indir</button>`:""}</div>
-      <div class="hcipler">${[7,15,30].map(g=>`<button class="hcip ${g===ON_GUN?"secili":""}" type="button" data-ongun="${g}">${g} günlük al</button>`).join("")}</div>
-      <div class="dl">${gor.map(r=>{ const e=r.en;
-        return `<div class="dl-s" data-onurun="${kacis(r.u.barkod)}" style="${r.not?"opacity:.6":""}">
-          <div class="dl-ust"><span class="dl-ad">${kacis(r.u.ad||r.u.barkod)}</span><span class="dl-meta">${r.st>0?`stok <b>${sayi(r.st)}</b> · ${r.yeter<1?"bugün biter":r.yeter+" gün yeter"}`:`<b style="color:var(--kirmizi)">stok bitti</b>`} · ayda ${sayi(Math.round(r.hiz*30))}</span></div>
-          <div class="dl-oneri"><b style="color:var(--yesil)">${sayi(e?e.top:r.gerek)} kutu al</b> <small style="color:var(--soluk)">(≈${sayi(Math.round((r.st+(e?e.top:r.gerek))/r.hiz))} gün yeter)</small>${e?` → ${DEPO_AD[e.k]} <b>${e.m?`${e.a}+${e.m}${e.kac>1?" ×"+e.kac:""}`:"MF'siz"}</b> · tanesi ${para(kdvli(e.n,dm.get(r.u.barkod)))}${SEPET_DEPOLAR.includes(e.k)?`<button class="sepet-d" type="button" data-onsepet="${kacis(r.u.barkod)}" title="Sepete ekle">🛒</button>`:""}`
-            :` <small style="color:var(--soluk)">${dm.has(r.u.barkod)?"depolarda uygun stok/fiyat yok":"saatlik depo listesinde yok"}</small><button class="sepet-d" type="button" data-onara="${kacis(r.u.barkod)}">🏷️ Depolarda ara</button>`}</div>
-          ${r.not||r.kat>=1.15||r.kat<=0.85?`<div class="dl-fiyat">${[r.not, r.kat>=1.15?"📈 mevsimi geliyor, biraz fazla önerildi":r.kat<=0.85?"📉 mevsimi geçiyor, biraz az önerildi":""].filter(Boolean).map(kacis).join(" · ")}</div>`:""}
-        </div>`; }).join("") || `<div class="bos">Bugün acil alınacak ürün yok. 👍</div>`}</div>
-      ${l.length>gor.length?`<button class="ikincil" type="button" id="onTum" style="margin-top:12px">Hepsini göster (${sayi(l.length)})</button>`:""}
-      <p class="alt-not" style="margin-top:12px">Bu bir öneridir. Ayda en az 2 kutu satan ürünler listelenir; fiyatlar KDV dahildir.</p>`;
-    const bul=b=>l.find(r=>r.u.barkod===b);
-    $("#icerik").querySelectorAll("[data-ongun]").forEach(b=>b.onclick=()=>{ ON_GUN=+b.dataset.ongun; try{ localStorage.setItem(ANAHTAR("oneriGun"),ON_GUN); }catch(e){} ciz(); });
-    $("#icerik").querySelectorAll("[data-onsepet]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const r=bul(b.dataset.onsepet); SEPET_ORDER=null; sepetAc(r.en.k, r.u.barkod, r.u.ad||r.u.barkod, r.en.a, r.en.m); $("#sepetKat").value=r.en.kac; sepetToplamYaz(); });
-    $("#icerik").querySelectorAll("[data-onara]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); location.hash="depoara/"+b.dataset.onara; });
-    $("#icerik").querySelectorAll("[data-onurun]").forEach(b=>b.onclick=()=>{ location.hash="urun/"+b.dataset.onurun; });
-    if($("#onTum")) $("#onTum").onclick=()=>{ ON_TUM=true; ciz(); };
-    if($("#onExcel")) $("#onExcel").onclick=()=>csvIndir("Sipariş önerisi", ["Barkod","Ürün","Stok","Aylık satış","Önerilen kutu","Depo","Alım","Birim fiyat (KDV dahil)","Not"],
-      l.map(r=>[r.u.barkod, r.u.ad, r.st, Math.round(r.hiz*30), r.en?r.en.top:r.gerek, r.en?DEPO_AD[r.en.k]:"", r.en?(r.en.m?`${r.en.a}+${r.en.m} x${r.en.kac}`:"MF'siz"):"", r.en?paraCsv(Math.round(kdvli(r.en.n,dm.get(r.u.barkod))*100)/100):"", r.not]));
-  };
-  if(hazir) kats=await oneriMevsim(); if(yon!==YON) return;
-  ciz();
-  if(!hazir){ try{ kats=await oneriMevsim(); }catch(e){} hazir=true; if(yon===YON){ const y=window.scrollY; ciz(); window.scrollTo(0,y); } }
+  const yon=YON; document.querySelectorAll(".menu .aktif").forEach(x=>x.classList.remove("aktif")); $("#alimDugme").classList.add("aktif");
+  const ic=$("#icerik"); if(!ic._on){ ic._on=1; ic.addEventListener("click", onTikla); }
+  if(ON.v){ SESSIZ_CIZ=true; onCiz(); const y=ON.y; ON.y=0; if(y) window.scrollTo(0,y); if(Date.now()-ON.v.an<20000) return; } else yukleniyor();
+  try{ if(!HL) await Promise.race([hlHazirla(), new Promise(r=>setTimeout(r,1200))]);
+    const V=await onVeri(); if(yon!==YON) return; const ilk=!ON.v; onKur(V); if(ilk) onCiz(); else if(!ON.ayarAcik) onKoru(onCiz); }
+  catch(e){ if(yon===YON && !ON.v) hataGoster(e); return; }
+  if(hAnahtarYukle() && !S.yuklu) sOku().then(()=>{ if(yon===YON && S.yuklu && !ON.ayarAcik){ onKur(ON.v); onKoru(onCiz); } }).catch(()=>{});
 }
+function onTikla(e){
+  if(location.hash!=="#oneri") return; const b=e.target.closest("[data-on]"); if(!b) return; const is=b.dataset.on, el=b.closest("[data-onb]"), bar=el&&el.dataset.onb, r=bar&&ON.R.get(bar), t=ON.tab;
+  const satir=()=>{ const y=document.createElement("div"); y.innerHTML=onSatir(r,t); el.replaceWith(y.firstElementChild); onBar(); };
+  if(is==="tab"){ ON.tab=b.dataset.t; SESSIZ_CIZ=true; onCiz(); }
+  else if(is==="tum"){ ON.tum[t]=1; onKoru(onCiz); }
+  else if(is==="sec"){ if(ON.sec.has(bar)) ON.sec.delete(bar); else ON.sec.set(bar,t); satir(); }
+  else if(is==="op"){ ON.op.set(bar,b.dataset.id); if(!ON.sec.has(bar)) ON.sec.set(bar,t); satir(); }
+  else if(is==="art" || is==="eks"){ const o=onSecili(r,t); ON.kat.set(bar+"|"+o.id, Math.min(99,Math.max(1,onKat(r,o)+(is==="art"?1:-1)))); satir(); }
+  else if(is==="urun"){ ON.y=window.scrollY; location.hash="urun/"+bar; }
+  else if(is==="ara"){ ON.y=window.scrollY; location.hash="depoara/"+bar; }
+  else if(is==="ayar"){ ON.ayarAcik=!ON.ayarAcik; onKoru(onCiz); }
+  else if(is==="ayarkaydet"){ const f=Number(String($("#onFaiz").value).replace(",",".")); ON.ayar={ faiz:f>=0&&f<=20?f:4, iki:$("#onIki").value.split(",").map(x=>x.trim()).filter(x=>x.length>2) }; ON.ayarAcik=false; onKur(ON.v); onKoru(onCiz);
+    db.from("ayar").upsert({ anahtar:"oneri_ayar", deger:JSON.stringify(ON.ayar), guncelleme:new Date().toISOString() },{ onConflict:"anahtar" }).then(({error})=>sepetNot(error?"✗ Ayar kaydedilemedi: "+kacis(error.message):"✓ Kaydedildi",3000)); }
+  else if(is==="excel") csvIndir("Ne alalım", ["Barkod","Ürün","Stok","Son 3 ay","SGK","Elden","Diğer reçete","Önerilen kutu","Depo","Alım","Birim fiyat (KDV dahil)","Kaç gün yeter","Not"],
+    ON.l[t].map(r=>{ const o=onSecili(r,t), k=onKat(r,o); return [r.u.barkod, r.u.ad, r.st, r.K.top, r.K.tur===2?r.K.sgk:"", r.K.tur?r.K.el:"", r.K.tur===2?r.K.dig:"", o?(o.a+o.m)*k:r.gerek, o?DEPO_AD[o.k]:"", o?(o.m?`${o.a}+${o.m} x${k}`:"MF'siz"):"", o?Math.round(o.nk*100)/100:"", o?Math.round((r.st+(o.a+o.m)*k)/r.hiz):"", r.not]; }));
+}
+function onGonderSor(){
+  if($("#onPerde")) return; const l=onSecimler(); if(!l.length) return; const p=document.createElement("div"); p.className="perde"; p.id="onPerde"; const cok=l.length>40;
+  p.innerHTML=`<form><h2>🛒 Sepete gönder</h2><p>${cok?"Bir seferde en çok 40 ilaç gönderilir, ilk 40'ı gidecek. ":""}Depo sepetine eklenir, <b>siparişi depo ekranında sen onaylarsın</b>.</p><div class="on-ozet">${l.slice(0,40).map(x=>`<div><span>${kacis(x.r.u.ad)}</span><b>${DEPO_AD[x.o.k]} ${sayi(x.o.a*x.kac)}${x.o.m?"+"+sayi(x.o.m*x.kac):""}</b></div>`).join("")}</div>
+    <button class="ana-dugme" type="submit">Gönder</button><div class="yan"><button class="ikincil" type="button" data-kapat>Vazgeç</button></div></form>`;
+  p.querySelector("[data-kapat]").onclick=()=>p.remove(); p.addEventListener("keydown",e=>{ if(e.key==="Escape") p.remove(); });
+  p.querySelector("form").onsubmit=e=>{ e.preventDefault(); const d=p.querySelector("[type=submit]"); if(d.disabled) return; d.disabled=true; onGonder(l.slice(0,40)).finally(()=>p.remove()); };
+  document.body.appendChild(p); p.querySelector("[type=submit]").focus();
+}
+async function onGonder(l){
+  if(!(await oturumKontrol())) return; const an=new Date().toISOString(), ids=new Set();
+  const yeni=l.map((x,i)=>{ const id=Date.now().toString(36)+i.toString(36)+Math.random().toString(36).slice(2,6); ids.add(id); return { id, depo:x.o.k, barkod:x.r.u.barkod, ad:x.r.u.ad, a:x.o.a, m:x.o.m, kat:x.kac, adet:x.o.a*x.kac, durum:"bekliyor", zaman:an }; });
+  try{ const e=await sepetListe(), bit=e.filter(x=>x.durum!=="bekliyor").slice(-60), hepsi=[...bit, ...e.filter(x=>x.durum==="bekliyor"), ...yeni];
+    const { error }=await db.from("ayar").upsert({ anahtar:"sepet_istek", deger:JSON.stringify({ liste:hepsi }), guncelleme:an },{ onConflict:"anahtar" }); if(error) throw error; ON.v.sepet=hepsi; }
+  catch(err){ return sepetNot("✗ İstek gönderilemedi: "+kacis(err.message||err), 8000); }
+  ON.sec.clear(); onKur(ON.v); if(location.hash==="#oneri") onKoru(onCiz); onIzle(ids, l.length);
+}
+async function onIzle(ids, n){   // yalnız değişince indirir
+  sepetNot(`⏳ ${n} ilaç sepete ekleniyor…`); let g=null, bas=Date.now(), son=0;
+  while(Date.now()-bas<12*60000){ await new Promise(r=>setTimeout(r, Date.now()-bas<60000?2000:5000));
+    try{ const { data, error }=await db.from("ayar").select("guncelleme").eq("anahtar","sepet_istek").maybeSingle(); if(error || !data || data.guncelleme===g) continue; g=data.guncelleme;
+      const s=await sepetListe(), b=s.filter(x=>ids.has(x.id)), ok=b.filter(x=>x.durum==="sepette").length, ht=b.filter(x=>x.durum==="hata"); if(ON.v) ON.v.sepet=s;
+      if(ok+ht.length!==son){ son=ok+ht.length; sepetNot(`⏳ ${ok}/${n} ilaç sepette…`); }
+      if(!b.some(x=>x.durum==="bekliyor")){ sepetNot(ht.length?`✓ ${ok} ilaç sepette · ✗ ${ht.length} eklenemedi: ${ht.slice(0,4).map(x=>kacis(x.ad)+(x.mesaj?" ("+kacis(x.mesaj)+")":"")).join(", ")}`:`✓ ${ok} ilaç depo sepetinde. Siparişi depo ekranından onayla.`, ht.length?20000:10000); if(ht.length && ON.v){ onKur(ON.v); if(location.hash==="#oneri") onKoru(onCiz); } return; } }catch(e){} }
+  sepetNot("⏳ Eczane bilgisayarından cevap gelmedi. Bilgisayar ve Chrome açık mı?", 12000);
+}
+window.addEventListener("hashchange", ()=>{ if(location.hash!=="#oneri"){ const n=$("#onBar"); if(n) n.remove(); } });
+setTimeout(()=>{ if(!ON.v && !$("#program").classList.contains("gizli") && location.hash!=="#oneri") hlHazirla().then(onVeri).then(V=>{ if(!ON.v && location.hash!=="#oneri") onKur(V); }).catch(()=>{}); }, 9000);   // ilk açılış da beklemesin
 function gunSonra(n){ const d=new Date(); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
 function urunHucre(r){ return `${kacis(r.ad||r.barkod)}<span class="kucuk">${kacis(r.barkod)}</span>`; }
 
@@ -1638,7 +1791,7 @@ async function urunCiz(barkod, [oz, kk, ay, gb], yon){
 }
 
 /* =====================================================================
-   DEPOLAR — AS / Sancak fiyat ve MF karşılaştırması (toplayıcı saatte bir yazar)
+   DEPOLAR — AS / Sancak fiyat ve MF karşılaştırması (toplayıcı günde 2 kez yazar: 08:30, 13:30)
    ayar.depo_fiyat = {zaman, depolar[], u:[{b,ad,st,a90,as:{d,s,v,mf:[{a,m,n,v}]},sn:{...},y}]}
    ===================================================================== */
 const DEPO_AD = { as:"AS", sn:"Sancak", bek:"BEK" };
@@ -4335,6 +4488,7 @@ document.getElementById("yenileDugme").addEventListener("click", ()=>{ try{ loca
   var b=document.getElementById("temaDugme"); if(b) b.addEventListener("click", function(){ var yeni=(document.documentElement.dataset.tema==="karanlik")?"aydinlik":"karanlik"; try{localStorage.setItem("eczane_tema",yeni);}catch(e){} uygula(yeni); }); })();
 
 $("#hastaDugme").addEventListener("click", ()=>{ location.hash = "hastalar"; });
+$("#alimDugme").addEventListener("click", ()=>{ location.hash="oneri"; });
 $("#ilacDugme").addEventListener("click", ()=>{ if(location.hash==="#ilaclar"){ const i=$("#ilacAra"); if(i) i.focus(); } else location.hash="ilaclar"; });
 $("#depoDugme").addEventListener("click", ()=>{ location.hash = "depolar"; });
 $("#nvDugme").addEventListener("click", ()=>{ location.hash = "neverelim"; });

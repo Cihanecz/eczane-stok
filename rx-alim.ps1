@@ -35,6 +35,38 @@ function PsqlCsv([string]$sql,[string[]]$basliklar){
   @(ConvertFrom-Csv -InputObject $csv -Header $basliklar)
 }
 
+# NE ALALIM: son 90 gunun receteli kutulari, SGK / diger diye (barkod + sayi; hasta bilgisi YOK). Gunde bir; hata olursa alis takibini etkilemez, 1 saat sonra denenir.
+function SgkGunluk {
+  $is=Join-Path $KOK "sgk-gun.txt"; $dn=Join-Path $KOK "sgk-deneme.txt"; $bugun=Get-Date -Format "yyyy-MM-dd"
+  if((Test-Path $is) -and (Bos (Get-Content $is -TotalCount 1)) -eq $bugun){ return }
+  if((Test-Path $dn) -and ((Get-Date)-(Get-Item $dn).LastWriteTime).TotalMinutes -lt 60){ return }
+  Set-Content $dn $bugun; $env:PGOPTIONS="-c statement_timeout=20000"
+  try {
+    $q = @"
+copy (
+  select m.urun_barkod,
+         sum(case when coalesce(trim(s.medula_fatura_tipi::text),'')<>'' then fk.yazilan_adet else 0 end),
+         sum(case when coalesce(trim(s.medula_fatura_tipi::text),'')<>'' then 0 else fk.yazilan_adet end)
+  from eys_tbl_satis_recete s
+  join eys_tbl_satis_fatura_kalem fk on fk.satis_fatura_id = s.fatura_id
+  join eys_tbl_mustahzar_temel m on m.urun_id = fk.urun_id
+  where s.islem_tarihi >= current_date - interval '90 days' and coalesce(m.urun_barkod,'')<>''
+  group by m.urun_barkod
+  having sum(fk.yazilan_adet) >= 2
+  order by m.urun_barkod
+) to stdout with (format csv)
+"@
+    $l=@(PsqlCsv $q @('bar','sgk','dig')); if(-not $l.Count){ return }
+    $kol=@(); try { $kol=@(PsqlCsv "copy (select attname from pg_attribute where attrelid='eys_tbl_satis_recete'::regclass and attnum>0 and not attisdropped order by attnum) to stdout with (format csv)" @('ad') | ForEach-Object { Bos $_.ad }) } catch {}
+    $s=[ordered]@{}; $iv=[Globalization.CultureInfo]::InvariantCulture
+    foreach($r in $l){ $a=0.0; $b2=0.0; [void][double]::TryParse((Bos $r.sgk),[Globalization.NumberStyles]::Float,$iv,[ref]$a); [void][double]::TryParse((Bos $r.dig),[Globalization.NumberStyles]::Float,$iv,[ref]$b2); $s[(Bos $r.bar)]=@([int]$a,[int]$b2) }
+    if(-not $script:JETON){ BulutGiris }
+    AyarYaz "oneri_sgk" ([ordered]@{ zaman=(Get-Date).ToString("o"); s=$s; kol=$kol } | ConvertTo-Json -Depth 4 -Compress)   # kol: yalniz sutun ADLARI (sigorta ayrimi icin)
+    Set-Content $is $bugun
+    Write-Host ("SGK yazildi: " + $s.Count + " barkod")
+  } finally { $env:PGOPTIONS="" }
+}
+try { SgkGunluk } catch { Write-Host ("SGK HATA: " + $_.Exception.Message) }
 # Kutu sayisi hangi sutunda: gorunumun sutun adlarina bakilir, tahmin edilmez (yalniz bilinen adlar)
 $sutunlar=@(); $mk=""; $mfk=""
 try { $sutunlar=@(PsqlCsv "copy (select attname from pg_attribute where attrelid='eys_view_alis_ozet'::regclass and attnum>0 and not attisdropped order by attnum) to stdout with (format csv)" @('ad') | ForEach-Object { Bos $_.ad }) } catch {}
@@ -95,7 +127,7 @@ $degisti=($yeniImza -ne $imza); $saat=(Get-Date).ToString("yyyy-MM-dd HH")
 if(-not $degisti -and $logSon -eq $saat){ Write-Host "ALIM ayni, yazilmadi"; exit 0 }
 $paket = '{"zaman":"' + $simdi + '","ilac":' + $govde + '}'
 
-BulutGiris
+if(-not $script:JETON){ BulutGiris }
 if($degisti){ AyarYaz "alim_son" $paket }
 AyarYaz "alim_log" ("barkod=" + $ilac.Count + " zaman=" + (Get-Date -Format "HH:mm:ss") + " adet=" + $(if($mk){ $mk + $(if($mfk){"+"+$mfk}else{""}) }else{ "YOK sutunlar=" + ($sutunlar -join ",") }))
 DurumYaz $yeniImza $saat
