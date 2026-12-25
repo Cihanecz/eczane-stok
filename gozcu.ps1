@@ -9,6 +9,9 @@ public static class GZ {
   [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   public static bool Var(string ad) { bool v = false; EnumWindows((h, l) => { if (IsWindowVisible(h)) { var s = new StringBuilder(256); GetWindowText(h, s, 256); if (s.ToString().StartsWith(ad)) { v = true; return false; } } return true; }, IntPtr.Zero); return v; }
+  [StructLayout(LayoutKind.Sequential)] public struct SONG { public uint b; public uint t; }
+  [DllImport("user32.dll")] public static extern bool GetLastInputInfo(ref SONG s);
+  public static int BosSn() { var s = new SONG(); s.b = 8; if (!GetLastInputInfo(ref s)) return 0; return (int)(unchecked((uint)Environment.TickCount - s.t) / 1000); }   // fare/klavyeye kaç saniyedir dokunulmadı
 }
 "@
 function Log($m) { Add-Content -Path (Join-Path $KOK "gozcu.txt") -Value ((Get-Date -Format "yyyy-MM-dd HH:mm:ss") + "  " + $m) -Encoding UTF8 }
@@ -109,6 +112,38 @@ function RxAlimBak {
     $script:alimPr = GizliBaslat "-NoProfile -ExecutionPolicy Bypass -File `"$KOK\rx-alim.ps1`""
   } catch { }
 }
+# YEDEK: günde bir kez, 18:00'den sonra (dün alınamadıysa sabah hemen). Rx'e ve ekrana dokunmaz.
+$script:yedekSon = [datetime]::MinValue
+function YedekBak {
+  try {
+    if (((Get-Date) - $script:yedekSon).TotalMinutes -lt 60) { return }
+    if (-not (Test-Path (Join-Path $KOK "giris.dat"))) { return }
+    $y = Join-Path $KOK "yedek"
+    if (Test-Path (Join-Path $y ("yedek-" + (Get-Date).ToString("yyyy-MM-dd") + ".json.gz"))) { return }
+    if ((Get-Date).Hour -lt 18 -and (Test-Path (Join-Path $y ("yedek-" + (Get-Date).AddDays(-1).ToString("yyyy-MM-dd") + ".json.gz")))) { return }
+    $script:yedekSon = Get-Date
+    GizliBaslat "-NoProfile -ExecutionPolicy Bypass -File `"$KOK\toplayici.ps1`" -Asama yedek" | Out-Null
+  } catch { }
+}
+# AKŞAM YENİLEMESİ: 17:30-20:00 arası, sabahki toplama bittiyse ve bilgisayara 5 dakikadır dokunulmadıysa bir kez.
+$aksam = @{ gun = ""; n = 0; son = [datetime]::MinValue }
+function AksamBak {
+  try {
+    $s = Get-Date; $gun = $s.ToString("yyyy-MM-dd")
+    if ($s.TimeOfDay.TotalHours -lt 17.5 -or $s.TimeOfDay.TotalHours -ge 20) { return }
+    if (-not (Test-Path (Join-Path $KOK "tamam-$gun.txt")) -or (Test-Path (Join-Path $KOK "aksam-$gun.txt"))) { return }
+    if ($aksam.gun -ne $gun) { $aksam.gun = $gun; $aksam.n = 0; $aksam.son = [datetime]::MinValue }
+    if ($aksam.n -ge 2 -or ($s - $aksam.son).TotalMinutes -lt 20) { return }
+    if ([GZ]::BosSn() -lt 300) { return }
+    if (Get-Process -Name "LogonUI" -ErrorAction SilentlyContinue) { return }      # ekran kilitli
+    if (-not (Get-Process -Name "RxMediaPharmaEYS" -ErrorAction SilentlyContinue) -or -not [GZ]::Var($RX_ANA)) { return }
+    $aksam.n++; $aksam.son = $s
+    Log "Akşam yenilemesi başlıyor (bilgisayar boşta)"
+    $kod = (New-Object -ComObject WScript.Shell).Run("powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$KOK\toplayici.ps1`" -Asama aksam", 0, $true)
+    Log "Akşam yenilemesi bitti, çıkış kodu $kod (deneme $($aksam.n))"
+    if ($kod -eq 0) { Set-Content -Path (Join-Path $KOK "aksam-$gun.txt") -Value (Get-Date) }
+  } catch { Log ("Akşam yenilemesi: " + $_.Exception.Message) }
+}
 Log "Gözcü başladı"
 $deneme = @{}
 $depoSon = [datetime]::MinValue
@@ -118,6 +153,8 @@ while ($true) {
   for ($k = 0; $k -lt 4; $k++) { SepetDonguBak; EksikDonguBak; RxAlimBak; Start-Sleep 15 }
   RxKartBak
   OtoGuncelle
+  YedekBak
+  AksamBak
   # Depolar (Rx'e dokunmaz): depo kaydı (depo.dat) VEYA eklenti-aktif işareti (depo-aktif.txt) varsa 08:00-21:00 arası saatte bir fiyat/MF çek
   $h = (Get-Date).Hour
   if (((Test-Path (Join-Path $KOK "depo.dat")) -or (Test-Path (Join-Path $KOK "depo-aktif.txt"))) -and $h -ge 8 -and $h -lt 21 -and ((Get-Date) - $depoSon).TotalMinutes -ge 60) {

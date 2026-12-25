@@ -601,9 +601,9 @@ function BulutOku([string]$yol, [string]$jeton) {
   Invoke-RestMethod -Method Get -Uri "$SB_URL/rest/v1/$yol" -Headers @{ apikey = $SB_KEY; Authorization = "Bearer $jeton" } -TimeoutSec 60
 }
 # Bugün başka bir bilgisayar topladı mı / şu an topluyor mu?
-function GunlukKilit([string]$jeton) {
+function GunlukKilit([string]$jeton, [string]$rapor = "gunluk") {
   $bas = [Uri]::EscapeDataString((Get-Date).Date.ToString("yyyy-MM-ddTHH:mm:sszzz"))
-  $k = @(BulutOku "toplama_kaydi?rapor=eq.gunluk&zaman=gte.$bas&select=durum,bilgisayar,zaman&order=zaman.desc" $jeton)
+  $k = @(BulutOku "toplama_kaydi?rapor=eq.$rapor&zaman=gte.$bas&select=durum,bilgisayar,zaman&order=zaman.desc" $jeton)
   $tamam = $k | Where-Object { $_.durum -eq "tamam" } | Select-Object -First 1
   if ($tamam) { return "Bugün $($tamam.bilgisayar) zaten topladı." }
   $suren = $k | Where-Object { $_.durum -eq "basladi" -and $_.bilgisayar -ne $env:COMPUTERNAME -and ((Get-Date) - [datetime]$_.zaman).TotalMinutes -lt 40 } | Select-Object -First 1
@@ -807,6 +807,97 @@ function Gunluk {
     Kayit "gunluk" "hata" 0 $_.Exception.Message (Jeton)
     throw
   }
+}
+
+# ---------- AKŞAM YENİLEMESİ ----------
+# Yalnız stok ve satış (sabahki tam toplamanın kısa hali). Gözcü, bilgisayar boştayken günde bir kez başlatır.
+function Aksam {
+  $j = Jeton
+  $neden = GunlukKilit $j "aksam"
+  if ($neden) { Log "Akşam atlandı: $neden"; return }
+  Kayit "aksam" "basladi" 0 "" $j
+  Remove-Item $DURDUR -Force -ErrorAction SilentlyContinue
+  BannerAc
+  try {
+    $p = RxSureci
+    OnizlemeKapat $p
+    AsamaEnvanter $p; AsamaUrunDokum $p; StokYukle
+    AsamaSatis $p (Get-Date).AddDays(-1).ToString("dd.MM.yyyy") (Get-Date).ToString("dd.MM.yyyy") "satis.csv"
+    SatisYukle "satis.csv"
+    try { RaporSekmeleriniTemizle $p } catch { Log ("  sekme temizliği: " + $_.Exception.Message) }
+    Kayit "aksam" "tamam" 0 "" (Jeton)
+  } catch {
+    if ($p -and $_.Exception.Message -notlike "*Durdur*") { try { Tus "{ESC}"; Start-Sleep -Milliseconds 500; Tus "{ESC}"; Start-Sleep 1; RaporSekmeleriniTemizle $p } catch { } }
+    throw    # sabahki veri durur; buluta "hata" yazılmaz ki ana ekranda gereksiz uyarı çıkmasın
+  }
+}
+
+# ---------- YEDEK ----------
+# Programa ELLE girilen her şey (sipariş, puan, hasta takibi, to do, prim, ayarlar) → C:\EczaneStok\yedek\yedek-tarih.json.gz
+# Buluttan SADECE okur. Rx'ten yeniden gelen büyük tablolar ve şifre/anahtar kayıtları alınmaz.
+$YEDEK_YOL = Join-Path $KOK "yedek"
+$YEDEK_ATLA = '^(pin|tutar_pin|hasta_anahtar_oto|depo_fiyat|depo_ara_sonuc|ilac_kategori|kolay_.*|hasta_liste|hasta_kart|hasta_kart_log|sgk_eksik_db|sgk_eksik_log|sgk_log|sgk_son|alim_son|alim_log|sepet_istek|rx_kesif|prim_rx_durum|yedek_durum|muh_ham_.*)$'
+function YedekGetir([string]$yol, [string]$jeton) {
+  $q = [Net.HttpWebRequest]::Create("$SB_URL/rest/v1/$yol"); $q.Timeout = 120000; $q.ReadWriteTimeout = 120000
+  $q.AutomaticDecompression = [Net.DecompressionMethods]::GZip -bor [Net.DecompressionMethods]::Deflate
+  $q.Headers.Add("apikey", $SB_KEY); $q.Headers.Add("Authorization", "Bearer $jeton"); $q.Headers.Add("Prefer", "count=exact"); $q.Accept = "application/json"
+  $c = $q.GetResponse()
+  try {
+    $o = New-Object IO.StreamReader($c.GetResponseStream(), [Text.Encoding]::UTF8)
+    try { $m = $o.ReadToEnd().Trim() } finally { $o.Close() }
+    if (-not ($m.StartsWith("[") -and $m.EndsWith("]"))) { throw "Beklenmeyen cevap: $yol" }
+    $top = -1; if ("$($c.Headers['Content-Range'])" -match '/(\d+)$') { $top = [int]$Matches[1] }
+    return @{ ic = $m.Substring(1, $m.Length - 2).Trim(); toplam = $top }
+  } finally { $c.Close() }
+}
+function YedekCoz([string]$metin) { Add-Type -AssemblyName System.Web.Extensions; $s = New-Object Web.Script.Serialization.JavaScriptSerializer; $s.MaxJsonLength = [int]::MaxValue; $s.RecursionLimit = 200; return $s.DeserializeObject($metin) }
+function AsamaYedek {
+  $j = Jeton
+  $tablolar = [ordered]@{}; $beklenen = @{}
+  # 1) ayar: önce yalnız adlar, sonra gerekenler onar onar
+  $adlar = @(@(BulutOku "ayar?select=anahtar&order=anahtar&limit=1000" $j) | ForEach-Object { $_ } | ForEach-Object { [string]$_.anahtar } | Where-Object { $_ -and $_ -notmatch $YEDEK_ATLA })
+  if ($adlar.Count -lt 1) { throw "Yedek: bulutta kayıt görünmüyor, eski yedekler korunuyor." }
+  if ($adlar.Count -ge 1000) { throw "Yedek: ayar kaydı 1000'i geçti, yedek kodu güncellenmeli." }
+  $parca = New-Object System.Collections.ArrayList
+  for ($i = 0; $i -lt $adlar.Count; $i += 10) {
+    $l = ($adlar[$i..([Math]::Min($i + 9, $adlar.Count - 1))] | ForEach-Object { '"' + $_ + '"' }) -join ","
+    $s = YedekGetir ("ayar?select=anahtar,deger,guncelleme&order=anahtar&anahtar=in.(" + [Uri]::EscapeDataString($l) + ")") $j
+    if ($s.ic) { [void]$parca.Add($s.ic) }
+  }
+  $tablolar["ayar"] = "[" + ($parca -join ",") + "]"; $beklenen["ayar"] = $adlar.Count
+  # 2) prim tabloları (şifre kaydı hariç)
+  foreach ($t in @(@("prim_personel","order=id"), @("prim_aktivite","order=id"), @("prim_ayar","anahtar=neq.pin&order=anahtar"), @("prim_elle_puan","order=ay,personel"), @("prim_ozel_deger","order=metrik_id,ay,personel"), @("prim_puantaj","order=personel,tarih"))) {
+    $parca = New-Object System.Collections.ArrayList; $bas = 0; $top = 0
+    do {
+      $s = YedekGetir ("$($t[0])?select=*&$($t[1])&limit=1000&offset=$bas") $j
+      if ($s.toplam -lt 0) { throw "Yedek: $($t[0]) satır sayısı okunamadı." }
+      $top = $s.toplam; if ($s.ic) { [void]$parca.Add($s.ic) }; $bas += 1000
+    } while ($bas -lt $top)
+    $tablolar[$t[0]] = "[" + ($parca -join ",") + "]"; $beklenen[$t[0]] = $top
+  }
+  $simdi = (Get-Date).ToString("yyyy-MM-ddTHH:mm:sszzz")
+  $metin = '{"tur":"eczane-stok-yedek","surum":1,"zaman":"' + $simdi + '","kaynak":"' + $SB_URL + '","tablolar":{' + (@($tablolar.Keys | ForEach-Object { '"' + $_ + '":' + $tablolar[$_] }) -join ",") + '}}'
+  # 3) yalnız bu bilgisayarın kullanıcısı ve yöneticiler açabilsin (telefon numaraları var)
+  if (-not (Test-Path $YEDEK_YOL)) { New-Item -ItemType Directory -Force -Path $YEDEK_YOL | Out-Null }
+  $ben = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+  $null = & icacls.exe $YEDEK_YOL /inheritance:r /grant:r "*${ben}:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F"
+  if ($LASTEXITCODE -ne 0) { throw "Yedek: klasör korumaya alınamadı." }
+  # 4) geçici dosyaya yaz, geri okuyup say; doğruysa asıl adını ver
+  $hedef = Join-Path $YEDEK_YOL ("yedek-" + (Get-Date).ToString("yyyy-MM-dd") + ".json.gz"); $gecici = "$hedef.yeni"
+  $b = [Text.Encoding]::UTF8.GetBytes($metin)
+  $fs = [IO.File]::Create($gecici); try { $g = New-Object IO.Compression.GZipStream($fs, [IO.Compression.CompressionMode]::Compress); try { $g.Write($b, 0, $b.Length) } finally { $g.Close() } } finally { $fs.Close() }
+  $fs = [IO.File]::OpenRead($gecici); try { $g = New-Object IO.Compression.GZipStream($fs, [IO.Compression.CompressionMode]::Decompress); $o = New-Object IO.StreamReader($g, [Text.Encoding]::UTF8); try { $geri = $o.ReadToEnd() } finally { $o.Close() } } finally { $fs.Close() }
+  $c = YedekCoz $geri; $say = 0
+  foreach ($k in $beklenen.Keys) { $n = @($c["tablolar"][$k]).Count; if ($n -ne $beklenen[$k]) { Remove-Item $gecici -Force; throw "Yedek: $k eksik ($n / $($beklenen[$k])), kaydedilmedi." }; $say += $n }
+  Move-Item -Force $gecici $hedef
+  # 5) son 30 gün + her ayın ilk yedeği (12 ay) kalır; yalnız kendi adlandırdığı dosyalara dokunur
+  $hepsi = @(Get-ChildItem $YEDEK_YOL -File | Where-Object { $_.Name -match '^yedek-\d{4}-\d{2}-\d{2}\.json\.gz$' } | Sort-Object Name)
+  $kalsin = @{}; foreach ($f in ($hepsi | Select-Object -Last 30)) { $kalsin[$f.Name] = 1 }
+  foreach ($a in ($hepsi | Group-Object { $_.Name.Substring(6, 7) } | Sort-Object Name | Select-Object -Last 12)) { $kalsin[@($a.Group)[0].Name] = 1 }
+  foreach ($f in $hepsi) { if (-not $kalsin.ContainsKey($f.Name)) { Remove-Item $f.FullName -Force } }
+  $kb = [Math]::Round((Get-Item $hedef).Length / 1KB)
+  Log "Yedek alındı: $say kayıt, $kb KB, $hedef"
+  BulutEkle "ayar" @([ordered]@{ anahtar = "yedek_durum"; deger = (ConvertTo-Json ([ordered]@{ zaman = $simdi; kayit = $say; kb = $kb; pc = $env:COMPUTERNAME }) -Compress); guncelleme = $simdi }) $j "anahtar"
 }
 
 # ---------- çalıştır ----------
@@ -1445,6 +1536,8 @@ try {
   if ($Asama -eq "kkyukle") { KarekodYukle; Log "Bitti."; return }
   if ($Asama -eq "aratest") { $jt = Jeton; DepoAra ([pscustomobject]@{ id = "test"; q = $Bas }) $jt; $o = BulutOku "ayar?anahtar=eq.depo_ara_sonuc&select=deger" $jt; $x = @(($o[0].deger | ConvertFrom-Json).liste | Where-Object { $_.id -eq "test" })[0]; foreach ($p in $x.depolar.PSObject.Properties) { foreach ($u in @($p.Value.u)) { "{0,-4} {1,-45} {2,-14} d={3} s={4} mf={5}" -f $p.Name, "$($u.ad)".Substring(0, [Math]::Min(45, "$($u.ad)".Length)), $u.b, $u.d, $u.s, ((@($u.mf) | ForEach-Object { "$($_.a)+$($_.m)=$($_.n)" }) -join " ") } }; Log "Bitti."; return }   # deneme: toplayici.ps1 -Asama aratest -Bas "parol"
   if ($Asama -eq "gunluk") { Gunluk; Log "Bitti."; $script:KOD = 0; return }
+  if ($Asama -eq "aksam") { Aksam; Log "Bitti."; $script:KOD = 0; return }
+  if ($Asama -eq "yedek") { AsamaYedek; Log "Bitti."; $script:KOD = 0; return }
   $p = RxSureci
   # elle çalıştırılınca konsol Rx'in önünde kalıp tıklamaları yutmasın: küçült (sonda geri açılır)
   $script:KONSOL = @(Get-Process -Name WindowsTerminal, powershell -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | ForEach-Object { $_.MainWindowHandle })
@@ -1472,5 +1565,5 @@ try {
 } finally {
   New-Item -ItemType File -Force -Path (Join-Path $KOK "bitti.flag") | Out-Null     # banner kapansın
 }
-if ($Asama -eq "gunluk") { exit $script:KOD }
+if ($Asama -in @("gunluk","aksam","yedek")) { exit $script:KOD }
 foreach ($h in @($script:KONSOL)) { if ($h) { [void][W2]::ShowWindow($h, 9); [void][W2]::SetForegroundWindow($h) } }

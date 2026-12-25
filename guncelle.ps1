@@ -6,7 +6,7 @@ $KOK = "C:\EczaneStok"
 $dosyalar = "toplayici.ps1", "gozcu.ps1", "guncelle.ps1", "rx-eksik.ps1", "rx-kart.ps1", "rx-alim.ps1", "rx-kesif.ps1", "eklenti/arka.js", "eklenti/as.js", "eklenti/bek.js", "eklenti/manifest.json", "eklenti/sancak.js"
 function Surecler($desen) { @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -match $desen }) }
 # Rx'ten toplama sürüyorsa bitmesini bekle (yarıda kesilmesin)
-while ((Surecler 'toplayici\.ps1.*-Asama (gunluk|depo)').Count) { "Toplama suruyor, bitmesi bekleniyor..."; Start-Sleep 10 }
+while ((Surecler 'toplayici\.ps1.*-Asama (gunluk|aksam|depo|yedek)').Count) { "Toplama suruyor, bitmesi bekleniyor..."; Start-Sleep 10 }
 function GLog($m) { Add-Content -Path (Join-Path $KOK "guncelle.log") -Value ((Get-Date -Format "yyyy-MM-dd HH:mm:ss") + "  " + $m) -Encoding UTF8 }
 GLog "Guncelleme basladi: $Repo @ $Sha"
 foreach ($d in $dosyalar) {

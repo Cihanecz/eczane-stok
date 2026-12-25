@@ -886,6 +886,7 @@ function yonlendir(){
   if(["","neverelim","ilacbul","muadil","hastalar","siparis","depolar","sayim","puan","todo","mumessil"].includes(_base)) SON_BOLUM = _base;
   if(h.startsWith("urun/")) return urunKarti(h.slice(5));
   if(h.startsWith("liste/")) return liste(h.slice(6));
+  if(h==="oneri") return oneriSayfasi();
   if(h.startsWith("ara/")) return aramaSonucu(h.slice(4));
   if(h.startsWith("depoara/")) return depoAraSayfasi(h.slice(8));
   $("#hastaDugme").classList.remove("aktif"); $("#depoDugme").classList.remove("aktif"); $("#nvDugme").classList.remove("aktif"); $("#ibDugme").classList.remove("aktif"); $("#muadilDugme") && $("#muadilDugme").classList.remove("aktif"); $("#siparisDugme").classList.remove("aktif"); $("#saymDugme").classList.remove("aktif"); $("#puanDugme").classList.remove("aktif"); $("#todoDugme").classList.remove("aktif"); $("#mumDugme").classList.remove("aktif");
@@ -899,7 +900,7 @@ function yonlendir(){
   if(h==="todo") return todoSayfasi();
   if(h==="mumessil") return mumSayfasi();
   if(h==="depolar") return depoSayfasi();
-  return anaEkran().then(ok=>{ if(ok) return tdAnaKutu(); });
+  return anaEkran().then(ok=>{ if(ok){ yedekNotu(); return tdAnaKutu(); } });
 }
 
 /* ---------- grafik yardımcıları ---------- */
@@ -1011,6 +1012,7 @@ function anaCiz({a:o, P, olu, hic}){
   const tahmin = o.bu_ay_ciro / bugun.getDate() * gunSayisi;
 
   const isler = [
+    {k:"oneri", renk:"#0EA5A4", ad:"Bugün ne alalım?", ac:"Bitmek üzere olanlar, kaç kutu ve hangi depodan", sayi:null},
     {k:"miad", renk:"var(--kirmizi)", ad:"Miadı 3 ay içinde dolacak", ac:"Önce bunları ver ya da iade et", sayi:o.miad_90_kutu, birim:"kutu", tl:o.miad_90_tl, tlNot:"PSF"},
     {k:"olu", renk:"var(--amber)", ad:"6 aydır hiç satmayan", ac:"Rafta duran para", sayi:olu?olu.kalem:o.olu_kalem, birim:"ürün", tl:olu?olu.tl:o.olu_tl, tlNot:"maliyet", gizli:true},
     {k:"hic", renk:"#C2410C", ad:"Hiç satmayanlar", ac:"1 aydan uzun süredir elde, hiç satılmamış", sayi:hic?hic.kalem:null, birim:"ürün", tl:hic?hic.tl:null, tlNot:"maliyet", gizli:true},
@@ -1223,6 +1225,77 @@ async function kalacakHesapla(){
   satirlar.sort((a,b)=>(b.kalacak*(b.maliyet||b.psf||0))-(a.kalacak*(a.maliyet||a.psf||0)));
   return { data: satirlar.slice(0,300), error:null };
 }
+// Ana ekranın altında son otomatik yedek (eczane bilgisayarı her akşam alır)
+async function yedekNotu(){ const yon=YON; try{ const r=await ayarOku("yedek_durum"); if(!r || yon!==YON) return; const d=JSON.parse(r.deger), gun=-gunFarki(d.zaman);
+    let n=$("#yedekNot"); if(!n){ n=document.createElement("p"); n.id="yedekNot"; n.className="alt-not"; n.style.cssText="text-align:center;margin-top:14px"; $("#icerik").appendChild(n); }
+    n.innerHTML = gun>=4 ? `<span style="color:var(--amber)">⚠️ ${sayi(gun)} gündür yedek alınmadı, eczane bilgisayarı açık mı?</span>` : `💾 Son yedek: ${tarihSaat(d.zaman)}`; }catch(e){} }
+/* ---------- BUGÜN NE ALALIM: satış hızı + mevsim + stok + depo fiyatından sipariş önerisi (yalnız okur; sepete 🛒 ile kullanıcı ekler) ---------- */
+let ON_GUN = 15, ON_TUM = false;
+try{ const g=+localStorage.getItem(ANAHTAR("oneriGun")); if([7,15,30].includes(g)) ON_GUN=g; }catch(e){}
+const oneriAday = () => onbellek("oneri_aday", async()=>{ const l=[];
+  for(let i=0;i<40000;i+=1000){ const { data, error } = await db.from("urun_ozet").select("barkod,ad,stok,adet_90,adet_365,psf,son_satis").gte("adet_90",6).order("barkod").range(i,i+999); if(error) throw error; l.push(...data); if(data.length<1000) break; }
+  // 7 günden az yetecekler; 45 gündür hiç satmayan (bırakılmış olabilir) önerilmez
+  return l.filter(u=>u.barkod && Math.max(0,u.stok||0) < u.adet_90/90*7 && (!u.son_satis || gunFarki(u.son_satis) >= -45)); });
+// mevsim katsayısı: önümüzdeki ay, son 3 aya göre ne kadar satar (12 ayın dağılımından; 0,6-1,6 arası)
+const oneriMevsim = () => onbellek("oneri_mevsim_"+new Date().getMonth(), async()=>{ const k={};
+  const l=(await oneriAday()).filter(u=>(u.adet_365||0)>=36).sort((a,b)=>b.adet_90-a.adet_90).slice(0,120);
+  for(let i=0;i<l.length;i+=6) await Promise.all(l.slice(i,i+6).map(async u=>{ const { data } = await db.rpc("urun_aylik",{ p_barkod:u.barkod }); if(!data || data.length<12) return;
+    const ay=Array(12).fill(0); for(const a of data) ay[new Date(a.ay).getMonth()] += Number(a.adet)||0;
+    const m=new Date().getMonth(), son=(ay[(m+11)%12]+ay[(m+10)%12]+ay[(m+9)%12])/3, gel=ay[(m+1)%12]; if(son>=3) k[u.barkod]=Math.min(1.6,Math.max(0.6,gel/son)); }));
+  return k; });
+function oneriHesap(u, kats, depo, gun){
+  const kat=kats[u.barkod]||1, hiz=u.adet_90/90*kat, st=Math.max(0,u.stok||0), gerek=Math.max(1,Math.ceil(hiz*gun-st));
+  let en=null;
+  if(depo) for(const k of ["as","sn","bek"]){ const d=depo[k]; if(!d || d.s===0) continue;
+    const sec=[...depoSecenekler(d)]; if(d.d>0 && !sec.some(o=>o.a===1 && !o.m)) sec.push({a:1,m:0,n:d.d});
+    for(const o of sec){ const kutu=o.a+(o.m||0), kac=Math.min(99,Math.ceil(gerek/kutu)), top=kac*kutu;
+      if(top>gerek+1 && (st+top)/hiz > Math.max(45,gun*1.5)) continue;       // MF için gereğinden fazla aldırma
+      if(!en || o.n<en.n-0.005 || (Math.abs(o.n-en.n)<=0.005 && top<en.top)) en={ k, a:o.a, m:o.m||0, n:o.n, kac, top }; } }
+  return { u, kat, hiz, st, gerek, en, yeter:Math.floor(st/hiz) };
+}
+async function oneriSayfasi(){
+  const yon=YON; if(!_BELLEK.has("oneri_aday::"+_SURUM)) yukleniyor();
+  let aday, depo=null, sepet=[], alim={}, eksik=[];
+  try{ [aday, depo, sepet, alim] = await Promise.all([ oneriAday(),
+    depoYukle().catch(()=>{ eksik.push("depo fiyatları"); return null; }), sepetListe().catch(()=>{ eksik.push("sepet kayıtları"); return []; }),
+    ayarOku("alim_son").then(r=>r?JSON.parse(r.deger).ilac||{}:{}).catch(()=>{ eksik.push("son alışlar"); return {}; }) ]); }
+  catch(e){ return yon===YON ? hataGoster(e) : undefined; }
+  if(yon!==YON) return;
+  const dm=new Map(((depo&&depo.u)||[]).map(u=>[u.b,u])), sepette=new Set(sepet.filter(x=>x.tip!=="ara" && x.durum!=="hata" && Date.now()-new Date(x.zaman)<2*864e5).map(x=>x.barkod));
+  const sv=new Date(_SURUM), stokGun = isNaN(sv) ? gunSonra(0) : `${sv.getFullYear()}-${String(sv.getMonth()+1).padStart(2,"0")}-${String(sv.getDate()).padStart(2,"0")}`;
+  let kats={}, hazir=_BELLEK.has("oneri_mevsim_"+new Date().getMonth()+"::"+_SURUM);
+  const ciz=()=>{
+    const l=aday.map(u=>{ const r=oneriHesap(u,kats,dm.get(u.barkod),ON_GUN), a=alim[u.barkod];
+      r.not = sepette.has(u.barkod) ? "🛒 son 2 günde sepete eklendi" : a && a.t>=stokGun ? "📦 yeni alış girilmiş"+(a.d?" ("+adKisalt(a.d)+")":"") : ""; return r; })
+      .sort((a,b)=>(!!a.not-!!b.not) || (a.st>0)-(b.st>0) || (a.st>0 ? a.yeter-b.yeter : 0) || b.hiz-a.hiz);
+    const yeni=l.filter(r=>!r.not).length, gor=ON_TUM?l:l.slice(0,60);
+    $("#icerik").innerHTML = `<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
+      <div class="liste-ust"><div><h1>Bugün ne alalım?</h1><p>Stoğu 7 günden az yetecek ${sayi(yeni)} ürün. Adetler satış hızına ve mevsime göre hesaplandı${hazir?"":" <small>(mevsim hesaplanıyor…)</small>"}.</p>
+        <p class="alt-not">Stok: ${isNaN(sv)?"—":tarihSaat(sv)}${eksik.length?` · <span style="color:var(--amber)">${eksik.join(", ")} okunamadı</span>`:""}</p></div>
+        ${l.length?`<button class="ikincil" type="button" id="onExcel">Excel'e indir</button>`:""}</div>
+      <div class="hcipler">${[7,15,30].map(g=>`<button class="hcip ${g===ON_GUN?"secili":""}" type="button" data-ongun="${g}">${g} günlük al</button>`).join("")}</div>
+      <div class="dl">${gor.map(r=>{ const e=r.en;
+        return `<div class="dl-s" data-onurun="${kacis(r.u.barkod)}" style="${r.not?"opacity:.6":""}">
+          <div class="dl-ust"><span class="dl-ad">${kacis(r.u.ad||r.u.barkod)}</span><span class="dl-meta">${r.st>0?`stok <b>${sayi(r.st)}</b> · ${r.yeter<1?"bugün biter":r.yeter+" gün yeter"}`:`<b style="color:var(--kirmizi)">stok bitti</b>`} · ayda ${sayi(Math.round(r.hiz*30))}</span></div>
+          <div class="dl-oneri"><b style="color:var(--yesil)">${sayi(e?e.top:r.gerek)} kutu al</b> <small style="color:var(--soluk)">(≈${sayi(Math.round((r.st+(e?e.top:r.gerek))/r.hiz))} gün yeter)</small>${e?` → ${DEPO_AD[e.k]} <b>${e.m?`${e.a}+${e.m}${e.kac>1?" ×"+e.kac:""}`:"MF'siz"}</b> · tanesi ${para(kdvli(e.n,dm.get(r.u.barkod)))}${SEPET_DEPOLAR.includes(e.k)?`<button class="sepet-d" type="button" data-onsepet="${kacis(r.u.barkod)}" title="Sepete ekle">🛒</button>`:""}`
+            :` <small style="color:var(--soluk)">${dm.has(r.u.barkod)?"depolarda uygun stok/fiyat yok":"saatlik depo listesinde yok"}</small><button class="sepet-d" type="button" data-onara="${kacis(r.u.barkod)}">🏷️ Depolarda ara</button>`}</div>
+          ${r.not||r.kat>=1.15||r.kat<=0.85?`<div class="dl-fiyat">${[r.not, r.kat>=1.15?"📈 mevsimi geliyor, biraz fazla önerildi":r.kat<=0.85?"📉 mevsimi geçiyor, biraz az önerildi":""].filter(Boolean).map(kacis).join(" · ")}</div>`:""}
+        </div>`; }).join("") || `<div class="bos">Bugün acil alınacak ürün yok. 👍</div>`}</div>
+      ${l.length>gor.length?`<button class="ikincil" type="button" id="onTum" style="margin-top:12px">Hepsini göster (${sayi(l.length)})</button>`:""}
+      <p class="alt-not" style="margin-top:12px">Bu bir öneridir. Ayda en az 2 kutu satan ürünler listelenir; fiyatlar KDV dahildir.</p>`;
+    const bul=b=>l.find(r=>r.u.barkod===b);
+    $("#icerik").querySelectorAll("[data-ongun]").forEach(b=>b.onclick=()=>{ ON_GUN=+b.dataset.ongun; try{ localStorage.setItem(ANAHTAR("oneriGun"),ON_GUN); }catch(e){} ciz(); });
+    $("#icerik").querySelectorAll("[data-onsepet]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); const r=bul(b.dataset.onsepet); SEPET_ORDER=null; sepetAc(r.en.k, r.u.barkod, r.u.ad||r.u.barkod, r.en.a, r.en.m); $("#sepetKat").value=r.en.kac; sepetToplamYaz(); });
+    $("#icerik").querySelectorAll("[data-onara]").forEach(b=>b.onclick=ev=>{ ev.stopPropagation(); location.hash="depoara/"+b.dataset.onara; });
+    $("#icerik").querySelectorAll("[data-onurun]").forEach(b=>b.onclick=()=>{ location.hash="urun/"+b.dataset.onurun; });
+    if($("#onTum")) $("#onTum").onclick=()=>{ ON_TUM=true; ciz(); };
+    if($("#onExcel")) $("#onExcel").onclick=()=>csvIndir("Sipariş önerisi", ["Barkod","Ürün","Stok","Aylık satış","Önerilen kutu","Depo","Alım","Birim fiyat (KDV dahil)","Not"],
+      l.map(r=>[r.u.barkod, r.u.ad, r.st, Math.round(r.hiz*30), r.en?r.en.top:r.gerek, r.en?DEPO_AD[r.en.k]:"", r.en?(r.en.m?`${r.en.a}+${r.en.m} x${r.en.kac}`:"MF'siz"):"", r.en?paraCsv(Math.round(kdvli(r.en.n,dm.get(r.u.barkod))*100)/100):"", r.not]));
+  };
+  if(hazir) kats=await oneriMevsim(); if(yon!==YON) return;
+  ciz();
+  if(!hazir){ try{ kats=await oneriMevsim(); }catch(e){} hazir=true; if(yon===YON){ const y=window.scrollY; ciz(); window.scrollTo(0,y); } }
+}
 function gunSonra(n){ const d=new Date(); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
 function urunHucre(r){ return `${kacis(r.ad||r.barkod)}<span class="kucuk">${kacis(r.barkod)}</span>`; }
 
@@ -1231,6 +1304,7 @@ let _onT; document.addEventListener("pointerover", e=>{ const b=e.target.closest
   const k=b.dataset.liste||b.dataset.git; if(!LISTELER[k] || k==="kalacak" || (LISTELER[k].kilitli && kilitli())) return; _onT=setTimeout(()=>listeVeri(k).catch(()=>{}), 120); }, { passive:true });
 async function liste(k){
   if(k==="depo"){ location.hash = "depolar"; return; }
+  if(k==="oneri"){ location.hash = "oneri"; return; }
   const L = LISTELER[k]; if(!L) return anaEkran();
   if(L.kilitli && kilitli()){
     $("#icerik").innerHTML = `<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
