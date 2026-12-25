@@ -145,7 +145,7 @@ async function sepetYokla() {
 
 // ---- "Depolarda ara" işleri (sitedeki arama; toplayıcı 127.0.0.1:47813'te açar). Sadece arar ve okur.
 const ARA = "http://127.0.0.1:47813";
-let araCalisiyor = false;
+let araCalisiyor = false, araSayi = 0;
 async function araYokla() {
   if (araCalisiyor) return;
   araCalisiyor = true;
@@ -158,7 +158,8 @@ async function araYokla() {
     }
   } finally { araCalisiyor = false; }
 }
-async function araIsi(is) {
+async function araIsi(is) { araSayi++; try { await araIsiYap(is); } finally { araSayi--; } }
+async function araIsiYap(is) {
   let c = null, sekme = null, yenilendi = false, girisDenendi = false;
   try {
     for (let deneme = 0; deneme < 3; deneme++) {
@@ -175,6 +176,24 @@ async function araIsi(is) {
   govde.no = is.no || "";
   try { await fetch(ARA + "/sonuc", { method: "POST", body: JSON.stringify(govde) }); } catch { }
 }
+
+// ---- Kendini yenileme: eczane bilgisayarına yeni dosyalar inince (guncelle.ps1) eklenti bir kez yeniden başlar, elle ↻ gerekmez.
+let yeniSurum = "", yeniZaman = 0;
+async function surumBak() {
+  try {
+    const m = JSON.parse(await (await fetch(chrome.runtime.getURL("manifest.json"), { cache: "no-store" })).text());
+    if (!m.version || m.version === chrome.runtime.getManifest().version) { yeniSurum = ""; return; }
+    if (yeniSurum !== m.version) { yeniSurum = m.version; yeniZaman = Date.now(); return; }   // öbür dosyalar da insin
+    if (Date.now() - yeniZaman < 90000 || calisiyor || sepetCalisiyor || araSayi > 0) return;   // iş sürerken yenilenmez
+    chrome.runtime.reload();
+  } catch { }
+}
+chrome.alarms.onAlarm.addListener(a => { if (a.name === "yokla") surumBak(); });
+// yenilenince kendi açtığımız (sabitlenmiş) depo sekmeleri de bir kez tazelenir ki yeni kod oraya da yüklensin
+chrome.runtime.onInstalled.addListener(async b => {
+  if (b.reason !== "update") return;
+  for (const d of Object.values(DEPO)) { try { for (const t of await chrome.tabs.query({ url: d.desen, pinned: true })) if (!t.active) await chrome.tabs.reload(t.id); } catch { } }
+});
 
 // Hizli dongu basla (tum tanimlar yuklendikten sonra)
 hizliDongu();
