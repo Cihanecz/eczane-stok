@@ -195,6 +195,20 @@
   .kypill{display:inline-flex;align-items:center;gap:3px;border:1.5px solid var(--cizgi);background:var(--kart);border-radius:11px;padding:7px 10px;font-size:17px;line-height:1;cursor:pointer}
   .kypill:active{transform:scale(.94)}
   .kyx{font-size:13px;font-weight:800;color:var(--kulak,#D3433B)}
+  /* derli toplu görünüm: her kişi kendi kutusunda */
+  :root{--kenar:#C9D2E6} @media (prefers-color-scheme: dark){ :root:not([data-tema="acik"]){--kenar:#3A4666} }
+  .kart,.sekme,.aysec,.kychip,.kyozet,.kypill,.ag-kisi,.ag-akt,.agsat,.agsayac .s{border:1.5px solid var(--kenar)}
+  .kbas::before{content:"";display:inline-block;width:5px;height:14px;border-radius:3px;background:var(--ana);margin-right:8px;vertical-align:-2px}
+  .liderblok,.liderblok:last-child{border:1.5px solid var(--kenar);border-radius:14px;padding:4px 10px 2px;margin-bottom:10px}
+  .liderblok:has(.r1){border-color:var(--altin);border-top-width:4px}
+  .epkisi,.epkisi:last-child,.epsatir,.epsatir:last-child,.pkisi,.pkisi:last-child{border:1.5px solid var(--kenar);border-radius:14px;padding:12px;margin-bottom:9px}
+  .dkisi{border-top:4px solid var(--ana)}
+  @media (max-width:960px){.ustbar{margin-right:88px}}
+  .rz{border:1.5px solid var(--cizgi);border-radius:10px;padding:5px 9px}
+  .kupa{display:inline-flex;align-items:center;gap:4px;border:1.5px solid var(--altin);border-radius:999px;padding:1px 9px;color:var(--yazi);font-weight:700}
+  .kupa i{font-style:normal}
+  .btn,.sekme,.kychip,.epb{transition:transform .13s ease} .btn:active,.sekme:active,.kychip:active{transform:scale(.96)}
+  @media (prefers-reduced-motion:no-preference){.kupa i{animation:kupa .7s ease .15s both} @keyframes kupa{0%{transform:scale(0) rotate(-25deg)}60%{transform:scale(1.5) rotate(10deg)}100%{transform:none}} #icerik .kart{animation:kutuGel .2s ease-out both} @keyframes kutuGel{from{opacity:.25;transform:translateY(8px)}}}
 </style>
 </head>
 <body>
@@ -506,6 +520,7 @@ function cizSira(R){
     const parca=[];
     AGMETA.forEach(([k,ad])=>{ const ag=+ST.ag[k]||0; if(ag>0) parca.push(`<span class="pk"><b>${ad}</b> ${n2((m.skor[k]||0)*ag/100)}</span>`); });
     ST.ekMetrik.forEach(em=>{ const ag=+em.agirlik||0; if(ag>0) parca.push(`<span class="pk"><b>${kacis(em.ad)}</b> ${n2((m.skor['ek_'+em.id]||0)*ag/100)}</span>`); });
+    [["servis","Servis"],["kulak","Kulak"],["temizlik","Temizlik"],["gorev","Görev"]].forEach(([k,ad])=>{ if((m.skor[k]||0)>=100) parca.push(`<span class="kupa"><i>🏆</i>${ad} hedefi tamam</span>`); });
     h+=`<div class="liderblok">
       <div class="lider r${m.sira<=3?m.sira:0}">
         <div class="rk">${m.sira===1?"🥇":m.sira===2?"🥈":m.sira===3?"🥉":m.sira}</div>

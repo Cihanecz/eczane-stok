@@ -52,3 +52,9 @@ h2.sol{color:var(--soluk);font-size:15px}
 .pin-hata{color:#e0675f;font-size:13px;min-height:16px}
 .bil-banner{background:var(--ana-soft);color:var(--ana);border:1px solid var(--ana);border-radius:14px;padding:13px 15px;margin-bottom:14px;font-weight:700;cursor:pointer;text-align:center}
 .bil-banner small{font-weight:400;color:var(--soluk)}
+/* derli toplu görünüm */
+:root{--kenar:#C7D5CF} :root[data-koyu="1"]{--kenar:#3B4B44}
+.g-kart,.form-kutu,.mini{border-width:1.5px} .g-kart:not(.gec):not(.onay),.form-kutu,.mini:not(.yesil):not(.kirmizi){border-color:var(--kenar)}
+.g-kart{padding:15px 16px;margin-bottom:12px}
+.g-check,.mini,.ana-dugme,.ekle-btn{transition:transform .13s ease} .g-check:active,.mini:active,.ana-dugme:active,.ekle-btn:active{transform:scale(.95)}
+@media (prefers-reduced-motion:no-preference){.g-check.ok{animation:tik .3s cubic-bezier(.3,1.6,.5,1)} @keyframes tik{from{transform:scale(.4)}}}
