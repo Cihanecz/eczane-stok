@@ -1226,7 +1226,8 @@ function SepetDongu {
       if ((Get-Item $dosya).LastWriteTimeUtc -ne $surum) { Log "toplayici.ps1 güncellendi, sepet döngüsü yeniden başlayacak"; break }
       if (((Get-Date) - $bas).TotalHours -ge 12) { break }
       if (-not $j -or ((Get-Date) - $jz).TotalMinutes -gt 40) { $j = Jeton; $jz = Get-Date }
-      $o = BulutOku "ayar?anahtar=eq.sepet_istek&select=deger" $j
+      # KOTA: bekleyen istek yoksa boş cevap gelir (2 bayt). Süzgeçsiz hali her soruşta 10 KB, ayda ~6 GB indiriyordu.
+      $o = BulutOku "ayar?anahtar=eq.sepet_istek&deger=like.*_durum___bekliyor_*&select=deger" $j
       if ($o -and "$($o[0].deger)" -match '"durum":"bekliyor"') { AsamaSepet $j }
       # AS oturumunu sıcak tut (mesai saatlerinde 4 dk'da bir)
       $h = (Get-Date).Hour
@@ -1236,7 +1237,7 @@ function SepetDongu {
       }
       $hata = 0
     } catch { $hata++; Log ("Sepet döngüsü hata: " + $_.Exception.Message); $j = $null; Start-Sleep ([Math]::Min(30, 3 * $hata)) }
-    Start-Sleep -Milliseconds 1500
+    $h = (Get-Date).Hour; Start-Sleep -Milliseconds $(if ($h -ge 8 -and $h -lt 23) { 1500 } else { 15000 })      # gece seyrek
   }
   try { $script:sKilit.ReleaseMutex() } catch { }
 }
