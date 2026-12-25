@@ -3055,8 +3055,8 @@ async function sOlusturFormDb(rec){
   });
 }
 function sKart(o){
-  const bekler = o.durum==="verildi" || o.durum==="depoda", gelen = bekler ? sGelen(o) : 0;
-  const gelIsaret = x => !bekler ? "" : x.geldi ? ' <span class="hetk yesil">✓ geldi</span>' : !x.bar ? ' <span class="hetk amber" title="Geldiğini program anlayamaz, 📦 Geldi düğmesine basın">barkodsuz</span>' : gelen ? ' <span class="hetk">⏳ bekleniyor</span>' : "";
+  const bekler = o.durum==="verildi" || o.durum==="depoda", gelen = bekler ? sGelen(o) : 0, parca = bekler && (gelen || (o.ilac||[]).some(x=>x.gel));
+  const gelIsaret = x => !bekler ? "" : x.geldi ? ' <span class="hetk yesil">✓ geldi</span>' : !x.bar ? ' <span class="hetk amber" title="Geldiğini program anlayamaz, 📦 Geldi düğmesine basın">barkodsuz</span>' : x.gel>0 ? ` <span class="hetk amber">${x.gel}/${x.adet} kutu geldi</span>` : x.gel<0 ? ' <span class="hetk amber">alış var, kutuyu say</span>' : parca ? ' <span class="hetk">⏳ bekleniyor</span>' : "";
   const il = (o.ilac||[]).map((x,i)=>`<div class="hilac"><span class="n">${kacis(x.ad)}${gelIsaret(x)}${x.elden?' <span class="hetk">elden</span>':''}${x.not?` <span class="hkucuk">${kacis(x.not)}</span>`:''}</span><span class="hetk">${x.adet} adet${x.fiyat?` · ${sPara(x.fiyat*(x.adet||1))}`:''}</span>${(x.elden && o.durum!=="teslim")?` <button class="hcip" type="button" data-sidsil="${o.id}" data-sidx="${i}" title="Bu ürünü çıkar" style="padding:1px 7px;color:#C0552E">×</button>`:''}</div>`).join("");
   const mil = S_MILLET.find(m=>m[0]===(o.mil||"TR")) || S_MILLET[0];
   const tel = telNo(o.tel);
@@ -3263,15 +3263,32 @@ function sAlindi(a, an){   // a: son alış {t:gün, s:bu alışın ilk görüld
   const g=gunStr(d); if(a.t!==g) return a.t > g;
   return a.s ? new Date(a.s) > d : true;   // aynı gün: siparişten önceki alış sayılmaz
 }
+/* Gelen kutular: a.l = "gün*kutu*görüldüğü an;..." · önce ilk sipariş verene sayılır; gelmiş/teslim siparişlerin aldığı kutu başkasına sayılmaz */
+function sKutuDagit(ilac){
+  const kuy={}, son=new Map();
+  for(const o of S.kayit) for(const x of (o.ilac||[])){ const b=barYalin(x.bar); if(b && ilac[b] && typeof ilac[b].l==="string") (kuy[b]=kuy[b]||[]).push({ x, an:x.ek||o.tarih, bit: x.geldi || (o.durum!=="verildi" && o.durum!=="depoda" ? ((o.sira||{}).geldi||(o.sira||{}).hazir||(o.sira||{}).teslim||o.tarih) : null) }); }
+  for(const b in kuy){
+    const ge=String(ilac[b].l).split(";").map(p=>{ const [t,q,an]=p.split("*"); return { t, s:an||"", q:Number(q)||0 }; });
+    kuy[b].sort((p,r)=>(new Date(p.an).getTime()||0)-(new Date(r.an).getTime()||0));
+    for(const it of kuy[b]){ let al=0; const ist=Math.max(1,Number(it.x.adet)||1), bg=it.bit?gunStr(new Date(it.bit)):"";
+      for(const e of ge){ if(al>=ist) break; if(e.q<=0 || !sAlindi(e, it.an)) continue; if(it.bit && (e.t>bg || (e.s && new Date(e.s)>new Date(it.bit)))) continue; const n=Math.min(e.q, ist-al); e.q-=n; al+=n; }
+      son.set(it.x, al); }
+  }
+  return son;
+}
 const sGelen = o => (o.ilac||[]).filter(x=>x.geldi).length;
 async function sAlimKontrol(){
   const ham = (S.alimSon&&S.alimSon.ilac)||{}, ilac={}, an=new Date().toISOString(); let degisti=false; const tam=[], kismi=[];
   if(!GELDI.gor) sGeldiTara();
   for(const b in ham) ilac[barYalin(b)]=ham[b];
+  const kutu = sKutuDagit(ilac);
   for(const o of S.kayit){
     if(o.durum!=="verildi" && o.durum!=="depoda") continue;
     const l=o.ilac||[]; let yeni=0;
-    for(const x of l) if(x.bar && !x.geldi && sAlindi(ilac[barYalin(x.bar)], x.ek||o.tarih)){ x.geldi=an; yeni++; }
+    for(const x of l){ if(!x.bar || x.geldi) continue; const a=ilac[barYalin(x.bar)], ist=Math.max(1,Number(x.adet)||1);
+      const gel = kutu.has(x) ? kutu.get(x) : sAlindi(a, x.ek||o.tarih) ? (ist===1 ? 1 : -1) : 0;   // -1: alış var, kaç kutu olduğu bilinmiyor
+      if(gel>=ist){ x.geldi=an; delete x.gel; yeni++; }
+      else if(gel!==(x.gel||0)){ if(gel<0 || gel>(x.gel||0)) yeni++; if(gel) x.gel=gel; else delete x.gel; degisti=true; } }
     if(yeni) degisti=true;
     if(l.length && l.every(x=>x.geldi)){ o.durum="geldi"; o.sira=o.sira||{}; o.sira.geldi=an; o.geldiGor=false; degisti=true; tam.push(o); }
     else if(yeni) kismi.push(o);
@@ -3290,11 +3307,14 @@ function sGeldiTara(){
   const yeni = l.filter(o=>!GELDI.gor.has(o.id)); l.forEach(o=>GELDI.gor.add(o.id));
   if(!ilk && yeni.length) geldiBildir(yeni, false);
 }
+function sParcaYazi(o){ const e=o.ilac.filter(x=>x.gel && !x.geldi);
+  if(e.length && (o.ilac.length===1 || !sGelen(o))) return e.length>1 ? "Siparişin bir kısmı geldi" : e[0].gel>0 ? e[0].gel+"/"+e[0].adet+" kutu geldi" : "Alış var, kutuyu say";
+  return sGelen(o)+"/"+o.ilac.length+" ilaç geldi"; }
 function geldiBildir(l, kismi){
   let k=$("#geldiKutu"); if(!k){ k=document.createElement("div"); k.id="geldiKutu"; k.setAttribute("role","status"); document.body.appendChild(k); }
   { const u=$(".ust"); if(u) k.style.top=Math.max(12, u.getBoundingClientRect().bottom+10)+"px"; }
   const e=document.createElement("div"); e.className="geldi-not"+(kismi?" kismi":"");
-  const ad = kismi ? (l.length===1 ? sGelen(l[0])+"/"+l[0].ilac.length+" ilaç geldi" : l.length+" siparişin bir kısmı geldi") : (l.length===1 ? "Sipariş geldi" : l.length+" sipariş geldi");
+  const ad = kismi ? (l.length===1 ? sParcaYazi(l[0]) : l.length+" siparişin bir kısmı geldi") : (l.length===1 ? "Sipariş geldi" : l.length+" sipariş geldi");
   const elle = kismi && l.some(o=>o.ilac.every(x=>x.geldi || !x.bar));
   e.innerHTML = `<span class="gk" aria-hidden="true"><i>💊</i><b>📦</b></span><button type="button" class="gm"><b>${ad}</b><small>${elle?"Kalan ilaç barkodsuz, geldiyse 📦 Geldi'ye bas":kismi?"Kalanlar bekleniyor":"Görmek için dokun"}</small></button><button type="button" class="gx" aria-label="Kapat">×</button>`;
   e.querySelector(".gx").onclick=()=>e.remove();
