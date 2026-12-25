@@ -1367,21 +1367,39 @@ async function ayarSurumlu(keys){
     let o=_YA.get(k); if(!o || !s.guncelleme || o.g!==s.guncelleme){ o=await idbOku("ay_"+k); if(!o || !s.guncelleme || o.g!==s.guncelleme){ const r=await ayarOku(k); let v=null; try{ v=r?JSON.parse(r.deger):null; }catch(e){} o={ g:r?r.guncelleme:null, v }; idbYaz("ay_"+k, o); } _YA.set(k,o); }
     out[k]=o.v; })); return out;
 }
-const oneriUrun = () => onbellek("oneri_urun", async()=>{ const l=[];
-  for(let i=0;i<40000;i+=1000){ const { data, error } = await db.from("urun_ozet").select("barkod,ad,stok,adet_90,adet_365,psf,son_satis,son_alis").gte("adet_90",4).order("barkod").range(i,i+999); if(error) throw error; l.push(...data); if(data.length<1000) break; }
-  return l.filter(u=>u.barkod); });
+// Satış hızı günde bir iner (gün içinde değişmesi önemsiz); STOK ise her açılışta canlı okunur, ürün kartıyla aynı olsun diye.
+async function onGunluk(k, uret){ const g=gunStr(new Date()), o=await idbOku("ong_"+k); if(o && o.g===g) return o.d; const d=await uret(); idbYaz("ong_"+k,{ g, d }); return d; }
+async function onSayfa(kur){ const l=[]; for(let i=0;i<40000;i+=1000){ const { data, error }=await kur().order("barkod").range(i,i+999); if(error) throw error; l.push(...data); if(data.length<1000) break; } return l; }
+const oneriUrun = () => onGunluk("urun", async()=>(await onSayfa(()=>db.from("urun_ozet").select("barkod,ad,stok,adet_90,adet_365,psf,son_satis,son_alis").gte("adet_90",4))).filter(u=>u.barkod));
+const onCanli = async () => new Map((await onSayfa(()=>db.from("urun_ozet").select("barkod,stok").or("adet_90.gte.4,and(adet_90.gt.0,stok.lte.0)"))).map(r=>[String(r.barkod),Number(r.stok)||0]));
+async function onStokSor(b, m){ for(let i=0;i<b.length;i+=100){ const p=b.slice(i,i+100), { data, error }=await db.from("urun_ozet").select("barkod,stok").in("barkod",p); if(error) throw error; for(const x of p) if(!m.has(x)) m.set(x,null); for(const r of data) m.set(String(r.barkod),Number(r.stok)||0); } }
+// aynı ilacın birden çok barkodu (barkod değişmiş ya da başına 0 eklenmiş): stok ve satış birlikte sayılır
+function onEsler(urun){
+  const ad=new Map(), yal=new Map(), ek=(m,k,x)=>{ const l=m.get(k); if(l) l.push(x); else m.set(k,[x]); };
+  if(HL) HL.forEach((r,i)=>{ if(HL_ARA[i].length>5) ek(ad,HL_ARA[i],r); ek(yal,barYalin(r[0]),r); });
+  const es=new Map(); for(const u of urun){ const m=new Map([[u.barkod,u.adet_90||0]]); for(const r of [...(ad.get(araMetni(u.ad))||[]),...(yal.get(barYalin(u.barkod))||[])]) if(!m.has(r[0])) m.set(r[0],Number(r[3])||0); if(m.size>1) es.set(u.barkod,m); } return es;
+}
 // Son 90 günde kaç AYRI günde satıldı: çok kişiye mi gidiyor, tek siparişlik mi. Eczane bilgisayarı yazar; henüz yazmadıysa yalnız bitmiş ürünler için buradan sayılır.
-const ON_GUNSAY = 6;
+const ON_GUNSAY = 6, ON_DOLU = 30;
 async function onGunler(urun, satis){
   const b=urun.filter(u=>{ const y=onYok(u); return y>=YOK_BAS && y<=YOK_SON && !(satis[u.barkod] && satis[u.barkod][7]!==undefined); }).map(u=>u.barkod); if(!b.length) return {};
-  return onbellek("oneri_gun", async()=>{ const m={}, bas=gunStr(Date.now()-90*864e5); for(let i=0;i<b.length;i+=100) for(let o=0;o<20000;o+=1000){ const { data, error }=await db.from("satis").select("barkod,tarih").in("barkod",b.slice(i,i+100)).gte("tarih",bas).order("id").range(o,o+999); if(error) throw error; for(const x of data) (m[x.barkod] ||= {})[String(x.tarih).slice(0,10)]=1; if(data.length<1000) break; }
+  return onGunluk("gun", async()=>{ const m={}, bas=gunStr(Date.now()-90*864e5); for(let i=0;i<b.length;i+=100) for(let o=0;o<20000;o+=1000){ const { data, error }=await db.from("satis").select("barkod,tarih").in("barkod",b.slice(i,i+100)).gte("tarih",bas).order("id").range(o,o+999); if(error) throw error; for(const x of data) (m[x.barkod] ||= {})[String(x.tarih).slice(0,10)]=1; if(data.length<1000) break; }
     return Object.fromEntries(b.map(k=>[k,Object.keys(m[k]||{}).length])); });
 }
 async function onVeri(){
-  const eksik=[], [urun, ay, sepet] = await Promise.all([ oneriUrun(), ayarSurumlu(["depo_fiyat","oneri_satis","oneri_sgk","alim_son","oneri_ayar"]).catch(()=>{ eksik.push("depo fiyatları"); return {}; }), sepetListe().catch(()=>{ eksik.push("sepet kayıtları"); return []; }) ]);
+  const eksik=[], [ham, canli, , ay, sepet] = await Promise.all([ oneriUrun(), onCanli().catch(()=>{ eksik.push("canlı stok"); return null; }), _surumOku(), ayarSurumlu(["depo_fiyat","oneri_satis","oneri_sgk","alim_son","oneri_ayar"]).catch(()=>{ eksik.push("depo fiyatları"); return {}; }), sepetListe().catch(()=>{ eksik.push("sepet kayıtları"); return []; }) ]);
   if(ay.oneri_ayar && !ON.ayarAcik) Object.assign(ON.ayar, ay.oneri_ayar);
-  const satis=(ay.oneri_satis||{}).s||{}, gunler=await onGunler(urun, satis).catch(()=>{ eksik.push("satış günleri"); return {}; });
-  return { gunler, urun, sepet, eksik, depo:ay.depo_fiyat, satis, sgk:(ay.oneri_sgk||{}).s||null, alim:(ay.alim_son||{}).ilac||{}, an:Date.now() };
+  const satis=(ay.oneri_satis||{}).s||{}, sgk=(ay.oneri_sgk||{}).s||null, dv=new Set(((ay.depo_fiyat||{}).u||[]).map(u=>u.b)), es=onEsler(ham), gitti=new Set(), urun=[];
+  if(canli){ const sor=[...new Set([...es.values()].flatMap(m=>[...m.keys()]))].filter(b=>!canli.has(b)); if(sor.length) await onStokSor(sor,canli).catch(()=>{ if(!eksik.includes("canlı stok")) eksik.push("canlı stok"); }); }
+  const hamM=new Map(ham.map(u=>[u.barkod,u])), stokOf=(b,y)=>{ const c=canli ? canli.get(b) : undefined; return c===undefined||c===null ? y : c; };
+  for(const u of ham){ if(gitti.has(u.barkod)) continue; if(canli && !canli.has(u.barkod)) continue;
+    const m=es.get(u.barkod); if(!m){ urun.push({ ...u, stok:stokOf(u.barkod,u.stok) }); continue; }
+    const l=[...m.keys()], b=[...l].sort((x,y)=>dv.has(y)-dv.has(x) || m.get(y)-m.get(x))[0], uy=l.map(x=>hamM.get(x)).filter(Boolean), son=k=>uy.map(x=>x[k]||"").sort().pop()||null; l.forEach(x=>gitti.add(x));
+    urun.push({ ...u, ...(hamM.get(b)||{}), barkod:b, es:l, stok:l.reduce((t,x)=>t+(Number(stokOf(x,(hamM.get(x)||{}).stok||0))||0),0), adet_90:l.reduce((t,x)=>t+m.get(x),0), son_satis:son("son_satis"), son_alis:son("son_alis") });
+    const kat=(o,n)=>{ if(!o) return; const v=l.map(x=>o[x]).filter(Boolean); if(v.length<2 && !(v.length && !o[b])) return; const t=[...(o[b]||v[0])]; for(const q of n) t[q]=v.reduce((a,x)=>a+(Number(x[q])||0),0); if(n.length===3 && v.some(x=>x[7]!==undefined)) t[7]=Math.max(...v.map(x=>x[7]||0)); o[b]=t; };
+    if(l.some(x=>satis[x]) && !satis["_"+b]){ satis["_"+b]=1; kat(satis,[0,1,2]); } if(sgk && !sgk["_"+b]){ sgk["_"+b]=1; kat(sgk,[0,1]); } }
+  const gunler=await onGunler(urun, satis).catch(()=>{ eksik.push("satış günleri"); return {}; });
+  return { canli, gunler, urun, sepet, eksik, depo:ay.depo_fiyat, satis, sgk, alim:(ay.alim_son||{}).ilac||{}, an:Date.now() };
 }
 const onIki = ad => { const a=araMetni(ad); return ON.ayar.iki.some(x=>x && a.includes(araMetni(x))); };
 // ay içinde alınan mal, ay bittikten sonraki 3. (zayıflama ilaçlarında 2.) ayın 15'inde ödenir
@@ -1435,22 +1453,27 @@ function onBekleyen(){
   const b=new Map(), a=new Map(), ek=(m,k,kim)=>{ if(!k) return; if(!m.has(k)) m.set(k,new Set()); m.get(k).add(kim); };
   if(S.yuklu) for(const o of S.kayit) if(o.durum==="verildi") for(const x of (o.ilac||[])) if(x.bar && !x.geldi) ek(b, barYalin(x.bar), "s"+o.id);
   if(H.anahtar && H.veri) for(const r of (H.veri.ilac||[])){ if(!r.yaz || !r.ilac) continue; const g=gunFarki(r.yaz); if(g<-7 || g>3 || (H.durum[r.p]||{}).aramayin) continue; ek(a, araMetni(r.ilac), "h"+r.p); }
-  return u => { const x=b.get(barYalin(u.barkod)), y=a.get(araMetni(u.ad)); return { sip:x?x.size:0, rap:y?y.size:0 }; };
+  return u => { const x=new Set((u.es||[u.barkod]).flatMap(k=>[...(b.get(barYalin(k))||[])])), y=a.get(araMetni(u.ad)); return { sip:x.size, rap:y?y.size:0 }; };
 }
 function onListe(V){
   const dm=new Map(((V.depo&&V.depo.u)||[]).map(u=>[u.b,u])), bek=onBekleyen(), var_=new Set(V.urun.map(u=>barYalin(u.barkod)));
   const sv=new Date(_SURUM), stokGun=isNaN(sv)?gunStr(new Date()):gunStr(sv), sepette=new Map();
   for(const x of V.sepet) if(x.tip!=="ara" && x.durum!=="hata" && Date.now()-new Date(x.zaman)<2*864e5) sepette.set(x.barkod,(sepette.get(x.barkod)||0)+((x.a||0)+(x.m||0))*(x.kat||1));
   const az=[], hepsi=V.urun.slice();
-  if(HL) for(const r of HL){ if(var_.has(barYalin(r[0]))) continue; const u=hlSatir(r), w=bek(u); if(w.sip || (w.rap && (Number(u.stok)||0)<w.rap)) hepsi.push({ ...u, ek:1 }); else if(u.adet_90>0 && (Number(u.stok)||0)<u.adet_90/90*7) az.push(u); }
-  const O={ al:[], mf:[], risk:[], az:[], yol:[], yok:[] };
-  for(const u of hepsi){ const r=onHesap(u,V,dm), a=V.alim[u.barkod], w=bek(u); r.bek=w; r.kisi=w.sip+w.rap;
+  V.urun.forEach(u=>(u.es||[]).forEach(b=>var_.add(barYalin(b)))); V.sor=[];
+  if(HL) for(const r of HL){ if(var_.has(barYalin(r[0]))) continue; const u=hlSatir(r), w=bek(u), c=V.canli ? V.canli.get(String(r[0])) : Number(u.stok)||0;   // listedeki stok dünkü olabilir: canlısı bilinmeden yazılmaz
+    if(w.sip || w.rap){ if(c===undefined){ V.sor.push(String(r[0])); continue; } if(c===null) continue; u.stok=c; if(w.sip || c<w.rap) hepsi.push({ ...u, ek:1 }); }
+    else if(u.adet_90>0 && c===0){ u.stok=0; az.push(u); } }
+  const O={ al:[], mf:[], risk:[], az:[], yol:[], yok:[] }; V.eksi=[];
+  for(const u of hepsi){ if(u.stok<0){ if(!u.ek && u.adet_90>=9) V.eksi.push(u); if(!bek(u).sip) continue; }   // Rx'te stok eksi: gerçekte kaç kutu olduğu bilinmiyor, önerilmez
+    const r=onHesap(u,V,dm), a=(u.es||[u.barkod]).map(k=>V.alim[k]).filter(Boolean).sort((x,y)=>String(y.t).localeCompare(String(x.t)))[0], w=bek(u); r.bek=w; r.kisi=w.sip+w.rap;
     r.not = sepette.has(u.barkod) ? `🛒 son 2 günde ${sayi(sepette.get(u.barkod))} kutu sepete gönderildi` : a && a.t>=stokGun ? "📦 yeni alış girilmiş"+(a.d?" ("+adKisalt(a.d)+")":"") : "";
     const birak=u.son_satis && gunFarki(u.son_satis)<-45, acil=r.gun<7 && !birak, bekler=w.sip>0 || (w.rap>0 && r.st<w.rap);
     if(r.gs>=ON_GUNSAY && r.yok>=YOK_BAS && r.yok<=YOK_SON && r.hiz/r.kat*30>=3){ O.yok.push(r); if(!r.varD.length && !w.sip) continue; }
     if((acil && !r.tek && (u.adet_90>=9 || r.gs>=ON_GUNSAY && r.yok>=YOK_BAS && r.hiz/r.kat*30>=3)) || bekler){ (r.not?O.yol:O.al).push(r); if(r.not) continue; }
     else if(acil){ if(r.not) O.yol.push(r); else O.az.push(r); continue; }
     if(birak || r.not || r.tek) continue;
+    if(r.gun>ON_DOLU) continue;   // elinde 1 aydan çok yetecek mal varsa MF için de aldırma
     if(r.gun>=7 && r.en && r.en.m && r.en.net>0 && r.oran>=0.05 && u.adet_90>=6) O.mf.push(r);
     if(r.risk && u.adet_90>=9) O.risk.push(r); }
   for(const u of az) O.az.push({ ...onHesap(u,V,dm), bek:{sip:0,rap:0}, kisi:0, not:sepette.has(u.barkod)?"🛒 sepete gönderildi":"" });
@@ -1459,7 +1482,7 @@ function onListe(V){
   O.mf.sort((a,b)=>b.ates-a.ates || b.en.net-a.en.net); O.risk.sort((a,b)=>b.ates-a.ates || b.risk.net-a.risk.net); O.az.sort((a,b)=>b.hiz-a.hiz);
   return O;
 }
-const ON_TAB = { al:["🔴","Bugün al","Çok satan ve bitenler. Hasta bekleyen en üstte."], mf:["🎁","MF fırsatı","Ödeme gününe kadar satılıp biter, MF'si kâr kalır."], risk:["🎲","Risk al","Uzun sürede biter (en çok 6 ay) ama MF'si beklemeye değer."], yok:["⏳","Gelmiyor","Çok gidiyordu, bitti ve 5 gündür gelmedi. 45 gün daha burada izlenir; gelince ya da süre dolunca kendiliğinden düşer."], az:["💤","Az satanlar","3 ayda 9 kutudan az satan ya da yalnız 1-2 hastaya giden, biten ürünler."], yol:["🚚","Yolda","Sepete gönderilmiş ya da alışı girilmiş, yeniden önerilmez."] };
+const ON_TAB = { al:["🔴","Bugün al","Çok satan ve bitenler. Hasta bekleyen en üstte."], mf:["🎁","MF fırsatı","Stoğu 1 aydan az kalmış, MF'si ödeme gününe kadar satılıp biter."], risk:["🎲","Risk al","Stoğu 1 aydan az kalmış; mal uzun sürede biter (en çok 6 ay) ama MF'si değer."], yok:["⏳","Gelmiyor","Çok gidiyordu, bitti ve 5 gündür gelmedi. 45 gün daha burada izlenir; gelince ya da süre dolunca kendiliğinden düşer."], az:["💤","Az satanlar","3 ayda 9 kutudan az satan ya da yalnız 1-2 hastaya giden, biten ürünler."], yol:["🚚","Yolda","Sepete gönderilmiş ya da alışı girilmiş, yeniden önerilmez."] };
 const onSure = g => g<75 ? g+" gün" : (g/30).toLocaleString("tr-TR",{maximumFractionDigits:1})+" ay";
 function onSecili(r, tab){ const id=ON.op.get(r.u.barkod); return r.op.find(o=>o.id===id) || (tab==="risk" ? r.risk : null) || r.en; }
 const onKat = (r,o) => o ? (ON.kat.get(r.u.barkod+"|"+o.id) || o.kac) : 1;
@@ -1474,7 +1497,7 @@ function onSatir(r, tab){
   if(r.agir && onTakvim().ay<=10 && tab==="al") et.push(["",`SGK ağırlıklı: ay başında yeniden al, 1 ay geç ödersin`]);
   let op=r.op.filter(x=>x.gun<=200 || x===o); if(op.length>6){ const k=new Set([o,r.en,r.risk]); op=op.filter(x=>k.has(x)).concat(op.filter(x=>!k.has(x)).sort((x,y)=>y.net-x.net)).slice(0,6).sort((x,y)=>x.top-y.top); }
   return `<div class="on-s${sec?" sec":""}" data-onb="${b}">
-    <div class="on-ust">${o&&tab!=="yol"?`<button class="on-kutu" type="button" role="checkbox" aria-checked="${sec}" aria-label="Seç" data-on="sec">${sec?"✓":""}</button>`:""}<button class="on-ad" type="button" data-on="urun">${kacis(r.u.ad||r.u.barkod)}</button><span class="on-stok">${r.st>0?`stok <b>${sayi(r.st)}</b> · ${r.gun<1?"bugün biter":onSure(Math.floor(r.gun))+" yeter"}`:`<b class="on-bit">stok bitti</b>`}</span></div>
+    <div class="on-ust">${o&&tab!=="yol"?`<button class="on-kutu" type="button" role="checkbox" aria-checked="${sec}" aria-label="Seç" data-on="sec">${sec?"✓":""}</button>`:""}<button class="on-ad" type="button" data-on="urun">${kacis(r.u.ad||r.u.barkod)}</button><span class="on-stok">${r.st>0?`stok <b>${sayi(r.st)}</b>${r.u.es?` (${r.u.es.length} barkod)`:""} · ${r.gun<1?"bugün biter":onSure(Math.floor(r.gun))+" yeter"}`:`<b class="on-bit">${r.u.stok<0?"Rx stoğu "+sayi(r.u.stok):"stok bitti"}</b>`}</span></div>
     <div class="on-satis">${satis}</div>
     ${et.length||r.not?`<div class="on-et">${(r.not?[["",r.not]]:[]).concat(et).map(([c,m])=>`<span class="hetk ${c}">${kacis(m)}</span>`).join("")}</div>`:""}
     ${tab==="yol"?"":o?`<div class="on-op">${op.map(x=>`<button class="on-o${x.id===o.id?" sec":""}" type="button" data-on="op" data-id="${x.id}">${x.m?`<b>${x.a}+${x.m}</b>`:x.a>1?`<b>${x.a} adet</b>`:"<b>MF'siz</b>"}${x.id===(tab==="risk"?r.risk:r.en||{}).id?" 👍":""} <small>${x.gun>r.sinir+1&&x.m?"🎲 ":""}${onSure(x.id===o.id?gun:x.gun)}</small></button>`).join("")}</div>
@@ -1494,26 +1517,28 @@ function onCiz(){
   if(D) for(const k of ["sn","bek"]) if(D[k] && D[k].durum && D[k].durum!=="ok" && D[k].durum!=="yarim") uy.push(`${DEPO_AD[k]} ${D[k].durum==="giris"?"girişi gerekiyor":"okunamadı"}, fiyatı ${D[k].zaman?tarihSaat(D[k].zaman):"eski"}`);
   if(!V.sgk) uy.push("SGK ayrımı eczane bilgisayarından bekleniyor");
   $("#icerik").innerHTML=`<button class="geri" type="button" onclick="location.hash=''">‹ Ana ekran</button>
-    <div class="liste-ust"><div><h1>🛍️ Ne Alalım?</h1><p>Bugün alınanın ödeme günü: <b>${onOdeme("").toLocaleDateString("tr-TR",{day:"numeric",month:"long"})}</b>${D?` · Depo fiyatları ${tarihSaat(D.zaman)}`:""}</p>${uy.length?`<p class="alt-not" style="color:var(--amber)">⚠️ ${uy.map(kacis).join(" · ")}</p>`:""}</div>
+    <div class="liste-ust"><div><h1>🛍️ Ne Alalım?</h1><p>Bugün alınanın ödeme günü: <b>${onOdeme("").toLocaleDateString("tr-TR",{day:"numeric",month:"long"})}</b>${D?` · Depo fiyatları ${tarihSaat(D.zaman)}`:""}${_SURUM && _SURUM!=="0"?` · Stok ${tarihSaat(_SURUM)}`:""}</p>${uy.length?`<p class="alt-not" style="color:var(--amber)">⚠️ ${uy.map(kacis).join(" · ")}</p>`:""}</div>
       <div style="display:flex;gap:8px"><button class="ikincil" type="button" data-on="ayar" title="Ayarlar">⚙️</button>${l.length?`<button class="ikincil" type="button" data-on="excel">Excel'e indir</button>`:""}</div></div>
     ${ON.ayarAcik?`<div class="kart on-ayar"><label>Paran 1 ay beklerse zararı (aylık %)<input id="onFaiz" type="number" min="0" max="20" step="0.5" value="${kacis(ON.ayar.faiz)}"></label><label>2 ay sonra ödenen ilaçlar (virgülle ayır)<input id="onIki" value="${kacis(ON.ayar.iki.join(", "))}"></label><button class="ana-dugme" type="button" data-on="ayarkaydet">Kaydet</button></div>`:""}
     <div class="on-tab">${Object.entries(ON_TAB).map(([k,[s,a]])=>`<button type="button" class="on-t t-${k}${k===t?" sec":""}" data-on="tab" data-t="${k}"><span>${s} ${a}</span><b>${sayi(O[k].length)}</b></button>`).join("")}</div>
     <p class="on-acik">${ON_TAB[t][2]}</p>
     <div class="on-l">${gor.map(r=>onSatir(r,t)).join("")||`<div class="bos">${t==="al"?"Bugün acil alınacak ilaç yok. 👍":"Şu an burada ilaç yok."}</div>`}</div>
     ${l.length>gor.length?`<button class="ikincil" type="button" data-on="tum" style="margin-top:12px">Hepsini göster (${sayi(l.length)})</button>`:""}
+    ${(V.eksi||[]).length?`<details class="alt-not" style="margin-top:12px"><summary>⚠️ ${V.eksi.length} üründe Rx stoğu eksi, öneri yapılmadı</summary>${V.eksi.map(u=>`<div>${kacis(u.ad)}: ${sayi(u.stok)}</div>`).join("")}</details>`:""}
     <p class="alt-not" style="margin-top:12px">Bu bir öneridir, siparişi depo ekranında sen onaylarsın. Çok alacağın malın miadını depoda kontrol et. Fiyatlar KDV dahil.</p>`;
   onBar();
 }
 const onKoru = f => { const y=window.scrollY; SESSIZ_CIZ=true; f(); window.scrollTo(0,y); };
 function onKur(V){ ON.v=V; ON.l=onListe(V); ON.R=new Map(); for(const k in ON.l) for(const r of ON.l[k]) ON.R.set(r.u.barkod,r); for(const [b] of ON.sec){ const r=ON.R.get(b); if(!r || r.not) ON.sec.delete(b); } }
+async function onEkSor(V){ if(!V.canli || !V.sor || !V.sor.length) return; try{ await onStokSor(V.sor, V.canli); onKur(V); }catch(e){} }   // hasta bekleyenlerin canlı stoğu
 async function oneriSayfasi(){
   const yon=YON; document.querySelectorAll(".menu .aktif").forEach(x=>x.classList.remove("aktif")); $("#alimDugme").classList.add("aktif");
   const ic=$("#icerik"); if(!ic._on){ ic._on=1; ic.addEventListener("click", onTikla); }
-  if(ON.v){ SESSIZ_CIZ=true; onCiz(); const y=ON.y; ON.y=0; if(y) window.scrollTo(0,y); if(Date.now()-ON.v.an<20000) return; } else yukleniyor();
+  if(ON.v){ SESSIZ_CIZ=true; onCiz(); const y=ON.y; ON.y=0; if(y) window.scrollTo(0,y); if(Date.now()-ON.v.an<60000) return; } else yukleniyor();
   try{ if(!HL) await Promise.race([hlHazirla(), new Promise(r=>setTimeout(r,1200))]);
-    const V=await onVeri(); if(yon!==YON) return; const ilk=!ON.v; onKur(V); if(ilk) onCiz(); else if(!ON.ayarAcik) onKoru(onCiz); }
+    const V=await onVeri(); if(yon!==YON) return; const ilk=!ON.v; onKur(V); await onEkSor(V); if(yon!==YON) return; if(ilk) onCiz(); else if(!ON.ayarAcik) onKoru(onCiz); }
   catch(e){ if(yon===YON && !ON.v) hataGoster(e); return; }
-  if(hAnahtarYukle() && !S.yuklu) sOku().then(()=>{ if(yon===YON && S.yuklu && !ON.ayarAcik){ onKur(ON.v); onKoru(onCiz); } }).catch(()=>{});
+  if(hAnahtarYukle() && !S.yuklu) sOku().then(()=>{ if(yon===YON && S.yuklu && !ON.ayarAcik){ onKur(ON.v); return onEkSor(ON.v).then(()=>{ if(yon===YON) onKoru(onCiz); }); } }).catch(()=>{});
 }
 function onTikla(e){
   if(location.hash!=="#oneri") return; const b=e.target.closest("[data-on]"); if(!b) return; const is=b.dataset.on, el=b.closest("[data-onb]"), bar=el&&el.dataset.onb, r=bar&&ON.R.get(bar), t=ON.tab;
