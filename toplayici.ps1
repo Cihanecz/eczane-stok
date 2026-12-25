@@ -1294,9 +1294,13 @@ function IlkDeger($nesneler, [string[]]$adlar) {
 }
 function BarkodDeger($o, [string[]]$adlar) { if (-not $o) { return "" }; foreach ($a in $adlar) { $p = $o.PSObject.Properties[$a]; if ($p -and "$($p.Value)" -match '^\d{8,14}$') { return "$($p.Value)" } }; "" }
 function AraSonucYaz($sonuc, [string]$j) {
-  $o = BulutOku "ayar?anahtar=eq.depo_ara_sonuc&select=deger" $j
-  $liste = @(); if ($o) { try { $liste = @((($o[0].deger | ConvertFrom-Json).liste) | Where-Object { $_ -and $_.id -ne $sonuc.id }) } catch { } }
-  $liste = @($liste | Select-Object -Last 7) + @($sonuc)
+  # KOTA: eski liste arama başına bir kez okunur (DepoAra sıfırlar), her depo cevabında yeniden inmez
+  if ($null -eq $script:araEski) {
+    $o = BulutOku "ayar?anahtar=eq.depo_ara_sonuc&select=deger" $j
+    $l = @(); if ($o) { try { $l = @((($o[0].deger | ConvertFrom-Json).liste) | Where-Object { $_ -and $_.id -ne $sonuc.id }) } catch { } }
+    $script:araEski = @($l | Select-Object -Last 7)
+  }
+  $liste = @($script:araEski) + @($sonuc)
   BulutEkle "ayar" @([ordered]@{ anahtar = "depo_ara_sonuc"; deger = (ConvertTo-Json ([ordered]@{ liste = $liste }) -Depth 12 -Compress); guncelleme = (Get-Date).ToString("o") }) $j "anahtar"
 }
 function AsAra([string]$q) {
@@ -1322,27 +1326,28 @@ function AraKopru([string[]]$araDepolar, [string]$q, $sonuc, [scriptblock]$yaz) 
   $snGiris = $null; $asGiris = $null; try { $ay = DepoAyarOku; if ($ay["sn"]) { $snGiris = DpAc $ay["sn"] | ConvertFrom-Json }; if ($ay["as"]) { $asGiris = DpAc $ay["as"] | ConvertFrom-Json } } catch { }
   try { $l = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, 47813); $l.Start() } catch { foreach ($d in $araDepolar) { $sonuc.depolar[$d] = [ordered]@{ durum = "hata"; mesaj = "port meşgul"; u = @() } }; return }
   try {
-    $bas = Get-Date; $verilen = $null; $verZaman = $null
+    # Yeni eklenti depoları aynı anda ister, eskisi biri bitince ötekini: ikisi de çalışır
+    $bas = Get-Date; $acik = @{}
     while ($true) {
-      if ($verilen -and ((Get-Date) - $verZaman).TotalSeconds -gt 100) { $sonuc.depolar[$verilen] = [ordered]@{ durum = "hata"; mesaj = "depo sekmesi cevap vermedi"; u = @() }; & $yaz; $verilen = $null; $bas = Get-Date }
-      if (-not $verilen -and -not $sira.Count) { break }
-      if (-not $verilen -and ((Get-Date) - $bas).TotalSeconds -gt 75) { while ($sira.Count) { $sonuc.depolar[$sira.Dequeue()] = [ordered]@{ durum = "eklenti_yok"; u = @() } }; & $yaz; break }
+      foreach ($vd in @($acik.Keys)) { if (((Get-Date) - $acik[$vd]).TotalSeconds -gt 100) { $sonuc.depolar[$vd] = [ordered]@{ durum = "hata"; mesaj = "depo sekmesi cevap vermedi"; u = @() }; $acik.Remove($vd); & $yaz; $bas = Get-Date } }
+      if (-not $acik.Count -and -not $sira.Count) { break }
+      if (-not $acik.Count -and ((Get-Date) - $bas).TotalSeconds -gt 75) { while ($sira.Count) { $sonuc.depolar[$sira.Dequeue()] = [ordered]@{ durum = "eklenti_yok"; u = @() } }; & $yaz; break }
       if (-not $l.Pending()) { Start-Sleep -Milliseconds 200; continue }
       $c = $l.AcceptTcpClient()
       try {
         $st = $c.GetStream(); $st.ReadTimeout = 15000
         $r = HttpOku $st; if (-not $r) { continue }
         if ($r.satir -match '^GET /ara') {
-          if ($verilen -or -not $sira.Count) { HttpYaz $st 200 '{}'; continue }
-          $verilen = $sira.Dequeue(); $verZaman = Get-Date
-          $is = [ordered]@{ depo = $verilen; q = $q; adres = $DEPOLAR[$verilen].giris }
+          if (-not $sira.Count) { HttpYaz $st 200 '{}'; continue }
+          $verilen = $sira.Dequeue(); $acik[$verilen] = Get-Date
+          $is = [ordered]@{ depo = $verilen; q = $q; adres = $DEPOLAR[$verilen].giris; no = "$($sonuc.id)" }
           if ($verilen -eq "sn" -and $snGiris) { $is.giris = $snGiris }
           elseif ($verilen -eq "as" -and $asGiris) { $is.giris = $asGiris }
           HttpYaz $st 200 (ConvertTo-Json $is -Compress -Depth 4)
         } elseif ($r.satir -match '^POST /sonuc') {
           HttpYaz $st 200 '{"tamam":true}'
           $o = $r.govde | ConvertFrom-Json
-          $k = if ("$($o.depo)") { "$($o.depo)" } else { $verilen }
+          $k = "$($o.depo)"; if (-not $acik.ContainsKey($k) -or ("$($o.no)" -and "$($o.no)" -ne "$($sonuc.id)")) { continue }   # süresi dolmuş ya da başka aramanın geç cevabı
           if ($Asama -eq "aratest") { Log ("  ham {0}: {1}" -f $k, ((ConvertTo-Json @($o.u)[0] -Depth 4 -Compress) -replace '^(.{0,900}).*$', '$1')) }
           $u = New-Object System.Collections.ArrayList
           if ("$($o.durum)" -eq "ok") {
@@ -1367,7 +1372,7 @@ function AraKopru([string[]]$araDepolar, [string]$q, $sonuc, [scriptblock]$yaz) 
           }
           $sonuc.depolar[$k] = [ordered]@{ durum = $(if ("$($o.durum)") { "$($o.durum)" } else { "hata" }); mesaj = "$($o.mesaj)"; u = $u.ToArray() }
           Log ("  Ara {0}: {1}, {2} ürün" -f $DEPOLAR[$k].ad, $sonuc.depolar[$k].durum, $u.Count)
-          & $yaz; $verilen = $null; $bas = Get-Date
+          $acik.Remove($k); & $yaz; $bas = Get-Date
         } else { HttpYaz $st 404 '{}' }
       } catch { } finally { $c.Close() }
     }
@@ -1380,13 +1385,14 @@ function DepoAra($ist, [string]$j) {
   $http = @()   # AS dahil tüm depolar artık eklenti üzerinden (doğrudan sunucu isteği yok → captcha yok)
   $ek = @($DEPOLAR.Keys | Where-Object { $_ -in @("as", "sn", "bek") })
   $sonuc = [ordered]@{ id = "$($ist.id)"; q = $q; zaman = (Get-Date).ToString("o"); bitti = $false; sira = @($http + $ek); depolar = [ordered]@{} }
+  $script:araEski = $null
   $yaz = { try { AraSonucYaz $sonuc $j } catch { Log ("  depo_ara_sonuc yazılamadı: " + $_.Exception.Message) } }   # $sonuc / $j çağıran işlevden (dinamik kapsam)
   foreach ($k in $http) {
     try { $sonuc.depolar[$k] = [ordered]@{ durum = "ok"; u = @(AsAra $q) } } catch { $sonuc.depolar[$k] = [ordered]@{ durum = "hata"; mesaj = $_.Exception.Message; u = @() } }
     Log ("  Ara {0}: {1}, {2} ürün" -f $DEPOLAR[$k].ad, $sonuc.depolar[$k].durum, @($sonuc.depolar[$k].u).Count)
     & $yaz
   }
-  if ($ek.Count) { AraKopru $ek $q $sonuc $yaz }
+  if ($ek.Count) { & $yaz; AraKopru $ek $q $sonuc $yaz }   # ilk yazma: "bilgisayar açık, arıyor"
   $sonuc.zaman = (Get-Date).ToString("o"); $sonuc.bitti = $true; & $yaz
 }
 # ======================= KOLAY ASİSTAN İLAÇ LİSTESİ =======================

@@ -89,6 +89,7 @@
     if (u.durum !== "ok") return { durum: u.durum, mesaj: u.mesaj };
     const out = [];
     for (const e of (u.liste || []).slice(0, 8)) {
+      if (out.length) await jit(900, 1800);   // yalnız ürünler arasında
       let d = null;
       try { const dd = await urunDetay(e); if (dd.durum === "ok") d = dd.obj; } catch { }
       const mf = []; let vade = null;
@@ -104,7 +105,6 @@
         s: (/^[1-9]/.test(String(e.stokDurumu)) ? 1 : 0),
         v: vade, mf
       });
-      await jit(900, 1800);
     }
     return { durum: "ok", u: out };
   }

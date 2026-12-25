@@ -1825,9 +1825,7 @@ let DEPO_U = null;
 async function depoYukle(zorla){
   if(DEPO && !zorla && Date.now()-DEPO_ZAMAN < 120000) return DEPO;
   return DEPO_U ||= (async()=>{ try{
-    const { data, error } = await db.from("ayar").select("deger").eq("anahtar","depo_fiyat").maybeSingle();
-    if(error) throw error;
-    DEPO = data ? JSON.parse(data.deger) : null; DEPO_ZAMAN = Date.now(); return DEPO;
+    DEPO = (await ayarSurumlu(["depo_fiyat"])).depo_fiyat; DEPO_ZAMAN = Date.now(); return DEPO;
   } finally { DEPO_U = null; } })();
 }
 const depoYeni = u => u.y && (Date.now() - new Date(u.y)) < 48*3600e3;
@@ -3322,24 +3320,23 @@ async function sDepoEkle(id){
 // birden çok eksik ilacı tek seferde depolarda arat; sonuçları ilgili satıra bas
 async function sDaCoklu(eksik, orderId){
   if(!(await oturumKontrol())) return;
-  let l; try{ l=await sepetListe(); }catch(e){ return; }
-  const ids={};
+  const l=[], ids={}, iz={};
   for(const e of eksik){ const sid="a"+Date.now().toString(36)+Math.random().toString(36).slice(2,6); ids[e.i]=sid; const bq=String(e.x.bar).replace(/^0(\d{13})$/,"$1"); l.push({ id:sid, tip:"ara", q:bq, durum:"bekliyor", zaman:new Date().toISOString() }); }
-  try{ await db.from("ayar").upsert({ anahtar:"sepet_istek", deger:JSON.stringify({ liste:l.slice(-60) }), guncelleme:new Date().toISOString() }, { onConflict:"anahtar" }); }catch(e){ return; }
-  const kalan = new Set(eksik.map(e=>e.i));
+  try{ await sepetIstekEkle(l); }catch(e){ return; }
+  const geldi=new Set(), kalan = new Set(eksik.map(e=>e.i));
   for(let t=0; t<40 && kalan.size; t++){
     await new Promise(r=>setTimeout(r, t<20?1500:3000));
     if(!document.getElementById("dara"+eksik[0].i) && ![...kalan].some(i=>document.getElementById("dara"+i))) return;  // ekrandan çıkıldı
-    let sonuc=[]; try{ const { data }=await db.from("ayar").select("deger").eq("anahtar","depo_ara_sonuc").maybeSingle(); sonuc = data?(JSON.parse(data.deger).liste||[]):[]; }catch(e){ continue; }
+    let sonuc; try{ sonuc=await ayarYeni("depo_ara_sonuc", iz); }catch(e){ continue; } if(!sonuc) continue;
     for(const i of [...kalan]){
-      const e = eksik.find(z=>z.i===i); const s = sonuc.find(z=>z.id===ids[i]); if(!s) continue;
+      const e = eksik.find(z=>z.i===i); const s = sonuc.find(z=>z.id===ids[i]); if(!s || !(daBitti(s) || Object.keys(s.depolar||{}).length)) continue; geldi.add(i);
       const cont = document.getElementById("dara"+i); if(!cont){ kalan.delete(i); continue; }
       cont.innerHTML = sDaRender(s);
       cont.querySelectorAll("[data-dax]").forEach(b=>b.addEventListener("click", ()=>{ const [k,ii,a,m]=b.dataset.dax.split("|"); const prod=s.depolar[k].u[+ii]; SEPET_ORDER=orderId; sepetAc(k, String(prod.b).replace(/^0(\d{13})$/,"$1"), prod.ad||prod.b, +a, +m); }));
-      kalan.delete(i);
+      if(daBitti(s)) kalan.delete(i);   // öbür depoların cevabı da gelsin
     }
   }
-  for(const i of kalan){ const cont=document.getElementById("dara"+i); if(cont){ const e=eksik.find(z=>z.i===i); const bq=String(e.x.bar).replace(/^0(\d{13})$/,"$1"); cont.innerHTML=`<p class="hkucuk" style="margin:4px 0 6px">Depo cevabı gelmedi — eczane bilgisayarında Chrome + depo eklentisi açık ve depolar girişli mi?</p><button class="hcip" type="button" data-depara="${kacis(bq)}" data-sip="${orderId}">🔎 Tekrar ara</button>`; const b=cont.querySelector("[data-depara]"); if(b) b.addEventListener("click", ()=>{ SEPET_ORDER=orderId; location.hash="depoara/"+encodeURIComponent(b.dataset.depara); }); } }
+  for(const i of kalan){ if(geldi.has(i)) continue; const cont=document.getElementById("dara"+i); if(cont){ const e=eksik.find(z=>z.i===i); const bq=String(e.x.bar).replace(/^0(\d{13})$/,"$1"); cont.innerHTML=`<p class="hkucuk" style="margin:4px 0 6px">Depo cevabı gelmedi — eczane bilgisayarında Chrome + depo eklentisi açık ve depolar girişli mi?</p><button class="hcip" type="button" data-depara="${kacis(bq)}" data-sip="${orderId}">🔎 Tekrar ara</button>`; const b=cont.querySelector("[data-depara]"); if(b) b.addEventListener("click", ()=>{ SEPET_ORDER=orderId; location.hash="depoara/"+encodeURIComponent(b.dataset.depara); }); } }
 }
 // depo_ara_sonuc'tan bir ilacın depolardaki fiyat seçeneklerini (tl, PIN'siz) + sepete ekle butonlarını üret
 function sDaRender(s){
@@ -4612,6 +4609,36 @@ async function sepetListe(){
   if(error) throw error;
   try { return (data && JSON.parse(data.deger).liste) || []; } catch(e){ return []; }
 }
+// KOTA: beklerken satır yalnız değiştiyse iner; değişmediyse boş cevap gelir. icinde: satırda bu yazı geçmeden inmesin
+async function ayarYeni(k, iz, icinde){
+  let s = db.from("ayar").select("deger,guncelleme").eq("anahtar",k); if(iz.g) s = s.neq("guncelleme",iz.g); if(icinde) s = s.like("deger","%"+icinde+"%");
+  const { data, error } = await s.maybeSingle(); if(error) throw error; if(!data) return null;
+  iz.g = data.guncelleme; try { return JSON.parse(data.deger).liste || []; } catch(e){ return []; }
+}
+// art arda basılınca istekler birbirini ezmesin: sırayla yazılır
+let _sepetSira = Promise.resolve();
+function sepetIstekEkle(yeni){
+  const p = _sepetSira.then(async()=>{ const l = await sepetListe(); l.push(...yeni);
+    const { error } = await db.from("ayar").upsert({ anahtar:"sepet_istek", deger: JSON.stringify({ liste: l.slice(-60) }), guncelleme: new Date().toISOString() }, { onConflict:"anahtar" }); if(error) throw error; });
+  _sepetSira = p.catch(()=>{}); return p;
+}
+// sepete ekleme arka planda izlenir; her ilacın kendi satırı olur, ekranda beklemek gerekmez
+const SEPET_IZ = new Map(); let _sepetIzler = false;
+function sepetIzCiz(){ if(SEPET_IZ.size) sepetNot([...SEPET_IZ.values()].map(x=>`<div>${x.m}</div>`).join("")); else { const n=$(".sepet-not"); if(n) n.remove(); } }
+function sepetIzBitir(id, m, sure){ const x = SEPET_IZ.get(id); if(!x) return; x.m = m; x.bitti = true; sepetIzCiz(); setTimeout(()=>{ SEPET_IZ.delete(id); sepetIzCiz(); }, sure); }
+async function sepetIzle(){
+  if(_sepetIzler) return; _sepetIzler = true; const iz = {};
+  try { for(;;){
+    const acik = [...SEPET_IZ].filter(([,x])=>!x.bitti); if(!acik.length) return;
+    const enYeni = Math.max(...acik.map(([,x])=>x.t)); await new Promise(r=>setTimeout(r, Date.now()-enYeni<40000 ? 1000 : 5000));
+    let l = null; try { l = await ayarYeni("sepet_istek", iz); } catch(e){}
+    for(const [id,x] of acik){ const s = x.s, y = l && l.find(z=>z.id===id), gecen = Date.now()-x.t;
+      if(y && y.durum==="sepette") sepetIzBitir(id, `✓ ${DEPO_AD[s.depo]} sepetine eklendi: ${kacis(s.ad)} ${s.m? (s.a*s.kat)+"+"+(s.m*s.kat) : (s.a*s.kat)+" adet"}`, 8000);
+      else if(y && y.durum!=="bekliyor") sepetIzBitir(id, `✗ ${DEPO_AD[s.depo]} sepetine eklenemedi: ${kacis(s.ad)} ${kacis(y.mesaj||"")}`, 15000);
+      else if(gecen>300000) sepetIzBitir(id, `⏳ ${kacis(s.ad)}: eczane bilgisayarından henüz cevap gelmedi. Bilgisayar ve Chrome açık mı?`, 10000);
+      else if(gecen>25000 && !x.uyari){ x.uyari = true; x.m = `⏳ ${kacis(s.ad)} sırada. Eczane bilgisayarı kapalıysa açılınca eklenir.`; sepetIzCiz(); } }
+  } } finally { _sepetIzler = false; }
+}
 const SEPET_DURUM = { bekliyor:"⏳ eczane bilgisayarına gönderildi", sepette:"✓ sepete eklendi", hata:"✗ eklenemedi" };
 async function sepetGecmisi(barkod){
   try { const l = (await sepetListe()).filter(x=>x.tip!=="ara" && x.barkod===barkod && Date.now()-new Date(x.zaman) < 3*864e5).slice(-4).reverse();
@@ -4639,33 +4666,32 @@ $("#sepetFormu").addEventListener("submit", async e => {
   const kat = Math.max(1, Math.min(99, parseInt($("#sepetKat").value||"1",10)||1));
   $("#sepetPerde").classList.add("gizli"); sepeteUcur();
   const id = Date.now().toString(36) + Math.random().toString(36).slice(2,6);
-  if(!(await oturumKontrol())) return;
+  const sip = SEPET_ORDER; SEPET_ORDER = null;
+  SEPET_IZ.set(id, { s:{...s, kat}, t:Date.now(), m:`🛒 ${DEPO_AD[s.depo]} sepetine gönderildi: ${kacis(s.ad)} <small style="color:var(--soluk)">sen devam et</small>` }); sepetIzCiz();
   try {
-    const l = await sepetListe();
-    l.push({ id, depo:s.depo, barkod:s.barkod, ad:s.ad, a:s.a, m:s.m, kat, adet:s.a*kat, durum:"bekliyor", zaman:new Date().toISOString(), ...(SEPET_ORDER?{sip:SEPET_ORDER}:{}) });
-    SEPET_ORDER = null;
-    const { error } = await db.from("ayar").upsert({ anahtar:"sepet_istek", deger: JSON.stringify({ liste: l.slice(-60) }), guncelleme: new Date().toISOString() }, { onConflict:"anahtar" });
-    if(error) throw error;
-  } catch(err){ return sepetNot("✗ İstek gönderilemedi: "+kacis(err.message||err), 6000); }
-  sepetNot(`⏳ ${DEPO_AD[s.depo]} sepetine ekleniyor… <small style="color:var(--soluk)">(birkaç saniye)</small>`);
-  for(let i=0;i<90;i++){
-    await new Promise(r=>setTimeout(r, i<40 ? 1000 : 5000));
-    try { const x = (await sepetListe()).find(y=>y.id===id); if(!x || x.durum==="bekliyor") continue;
-      if(x.durum==="sepette") sepetNot(`✓ ${DEPO_AD[s.depo]} sepetine eklendi: ${kacis(s.ad)} ${s.m? (s.a*kat)+"+"+(s.m*kat) : (s.a*kat)+" adet"}`, 8000);
-      else sepetNot(`✗ ${DEPO_AD[s.depo]} sepetine eklenemedi: ${kacis(x.mesaj||"")}`, 10000);
-      return;
-    } catch(err){}
-  }
-  sepetNot("⏳ Eczane bilgisayarından henüz cevap gelmedi. Bilgisayar ve Chrome açık mı?", 10000);
+    if(!(await oturumKontrol())){ SEPET_IZ.delete(id); return sepetIzCiz(); }
+    await sepetIstekEkle([{ id, depo:s.depo, barkod:s.barkod, ad:s.ad, a:s.a, m:s.m, kat, adet:s.a*kat, durum:"bekliyor", zaman:new Date().toISOString(), ...(sip?{sip}:{}) }]);
+  } catch(err){ return sepetIzBitir(id, "✗ İstek gönderilemedi: "+kacis(s.ad)+" "+kacis(err.message||err), 10000); }
+  SEPET_IZ.get(id).t = Date.now(); sepetIzle();
 });
 
 /* ---------- DEPOLARDA ARA: ad ya da barkodla bütün depolarda arar (elde olmayan ürünler dahil) ----------
    istek ayar.sepet_istek listesine {tip:"ara"} olarak yazılır; eczane bilgisayarı depolarda arar,
    sonucu depo depo ayar.depo_ara_sonuc'a yazar. Sadece okur; sepete eklemek için 🛒'a basılır. */
 let DEPO_ARA_NO = 0;
-async function depoAraSonucOku(id){
-  const { data } = await db.from("ayar").select("deger").eq("anahtar","depo_ara_sonuc").maybeSingle();
-  try { return ((data && JSON.parse(data.deger).liste) || []).find(x=>x.id===id) || null; } catch(e){ return null; }
+// bir kez sorulan ilacın cevabı o gün cihazda kalır: tekrar bakınca beklenmez, depoya da yeniden gidilmez
+const daAnahtar = q => /^\d{8,14}$/.test(q) ? barYalin(q) : araMetni(q);
+async function daGunluk(q){ const l = (await idbOku("da_gun")) || [], x = l.find(y=>y.k===daAnahtar(q) && y.g===gunStr(new Date())); return x ? x.s : null; }
+async function daGunlukYaz(q, s){ if(!Object.values(s.depolar||{}).some(d=>d.durum==="ok")) return; const g = gunStr(new Date()), k = daAnahtar(q);
+  const l = ((await idbOku("da_gun")) || []).filter(y=>y.g===g && y.k!==k).slice(-59); l.push({ k, g, s:{ id:s.id, zaman:s.zaman, sira:s.sira, bitti:true, depolar:s.depolar } }); await idbYaz("da_gun", l); }
+const daBitti = s => !!s.bitti || ((s.sira||[]).length>0 && s.sira.every(k=>(s.depolar||{})[k]));
+// günde iki kez çekilen listede varsa hemen göster (barkod ya da ad)
+function daKayitli(v, q){
+  if(!v || !v.u) return null; const bar = /^\d{8,14}$/.test(q), by = barYalin(q), p = araMetni(q).split(/\s+/).filter(Boolean); if(!bar && !p.length) return null;
+  const l = v.u.filter(u=>{ if(bar) return barYalin(u.b)===by; const a = araMetni(u.ad||""); return p.every(x=>a.includes(x)); }).slice(0,12);
+  const sira = SEPET_DEPOLAR.filter(k=>l.some(u=>u[k])); if(!sira.length) return null; const depolar = {};
+  for(const k of sira) depolar[k] = { durum:"ok", z:k!=="as" && v[k] && v[k].zaman || v.zaman, u:l.filter(u=>u[k]).map(u=>({ ...u[k], k:depoKdv(u), ad:u.ad, b:u.b })) };
+  return { zaman:v.zaman, sira, depolar, kayitli:true };
 }
 const DA_DURUM = {
   giris: k => `${DEPO_AD[k]} oturumu kapalı — eczane bilgisayarındaki Chrome'da ${DEPO_AD[k]} sitesine bir kez giriş yapın.`,
@@ -4675,14 +4701,15 @@ const DA_DURUM = {
 function depoAraCiz(s, q){
   const barkodla = /^\d{8,14}$/.test(q);
   const sira = (s.sira && s.sira.length) ? s.sira : Object.keys(s.depolar||{});
+  const al = k => (s.depolar||{})[k] || (s.eski||{})[k];
   const blok = k => {
-    const d = (s.depolar||{})[k];
+    const d = al(k), bekler = s.eski && !(s.depolar||{})[k];
     if(!d) return `<div class="da-blok"><h2>${DEPO_AD[k]||k}</h2><div style="color:var(--soluk)">⏳ aranıyor…</div></div>`;
     if(d.durum!=="ok") return `<div class="da-blok"><h2>${DEPO_AD[k]||k}</h2><div style="color:var(--amber)">⚠️ ${kacis((DA_DURUM[d.durum]||DA_DURUM.hata)(k))}${d.mesaj?` <small style="color:var(--soluk)">(${kacis(d.mesaj)})</small>`:""}</div></div>`;
     const u = d.u || [];
     if(!u.length) return `<div class="da-blok"><h2>⚪ ${DEPO_AD[k]||k}</h2><div style="color:var(--soluk)">${barkodla?"Bu barkodla bu depoda kaydı yok.":"Bu adla bu depoda ürün bulunamadı."}</div></div>`;
     const varSay = u.filter(x=>x.s!==0).length;
-    return `<div class="da-blok"><h2>${u.some(x=>x.s===1)?"🟢":varSay?"🔵":"🔴"} ${DEPO_AD[k]||k} <small style="font-weight:400;color:var(--soluk)">· ${u.length} ürün${u.length>varSay?`, ${u.length-varSay} tanesi stokta yok`:""}</small></h2>
+    return `<div class="da-blok"><h2>${u.some(x=>x.s===1)?"🟢":varSay?"🔵":"🔴"} ${DEPO_AD[k]||k} <small style="font-weight:400;color:var(--soluk)">· ${u.length} ürün${u.length>varSay?`, ${u.length-varSay} tanesi stokta yok`:""}${d.z?` · ${tarihSaat(d.z)}`:""}${bekler?" · ⏳ yenileniyor":""}</small></h2>
       ${u.map((x,i)=>{ const kd = x.k!=null ? Number(x.k) : 10; const sec = depoSecenekler(x);
         const ben = (s.benim||{})[String(x.b||"").replace(/^0(\d{13})$/,"$1")];
         return `<div class="da-urun"><b>${kacis(x.ad||x.b||"?")}</b>${x.b?` <small style="color:var(--soluk)">${kacis(x.b)}</small>`:""}
@@ -4692,37 +4719,53 @@ function depoAraCiz(s, q){
   };
   $("#daSonuc").innerHTML = sira.map(blok).join("") + `<p class="alt-not">Fiyatlar depo ekranındaki net fiyattır (MF ve iskonto dahil). Sipariş vermeden önce depo ekranından teyit edin.</p>`;
   document.querySelectorAll("[data-dasepet]").forEach(b=>b.addEventListener("click", ()=>{
-    const [k,i,a,m] = b.dataset.dasepet.split("|"); const x = s.depolar[k].u[+i];
+    const [k,i,a,m] = b.dataset.dasepet.split("|"); const x = al(k).u[+i];
     sepetAc(k, String(x.b).replace(/^0(\d{13})$/,"$1"), x.ad||x.b, +a, +m); }));
 }
+const DA_ACIK = new Map();   // sorulmuş, cevabı gelmemiş aramalar: sayfaya dönünce ikinci kez sorulmaz
 async function depoAraSayfasi(q){
-  const no = ++DEPO_ARA_NO;
+  const no = ++DEPO_ARA_NO, burada = () => no===DEPO_ARA_NO && location.hash.startsWith("#depoara/") && !!$("#daDurum");
   $("#depoDugme").classList.remove("aktif"); $("#hastaDugme").classList.remove("aktif");
   $("#icerik").innerHTML = `<button class="geri" type="button" onclick="history.length>1?history.back():location.hash=''">‹ Geri</button>
-    <div class="liste-ust"><div><h1>Depolarda: “${kacis(q)}”</h1><p id="daDurum">⏳ Eczane bilgisayarına soruluyor… genelde birkaç saniye sürer.</p></div></div>
-    <div id="daSonuc"></div>`;
-  const id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
-  if(!(await oturumKontrol())) return;
-  try {
-    const l = await sepetListe();
-    l.push({ id, tip:"ara", q, durum:"bekliyor", zaman:new Date().toISOString() });
-    const { error } = await db.from("ayar").upsert({ anahtar:"sepet_istek", deger: JSON.stringify({ liste: l.slice(-60) }), guncelleme: new Date().toISOString() }, { onConflict:"anahtar" });
-    if(error) throw error;
-  } catch(err){ $("#daDurum").textContent = "✗ İstek gönderilemedi: " + (err.message||err); return; }
-  let benim = null;
-  for(let i=0;i<120;i++){
-    await new Promise(r=>setTimeout(r, i<40 ? 1500 : 3000));
-    if(no!==DEPO_ARA_NO || !decodeURIComponent(location.hash).startsWith("#depoara/")) return;
-    let s; try { s = await depoAraSonucOku(id); } catch(e){ continue; }
-    if(!s) continue;
-    const bl = [...new Set(Object.values(s.depolar||{}).flatMap(d=>(d.u||[]).map(x=>String(x.b||"").replace(/^0(\d{13})$/,"$1"))).filter(b=>/^\d{8,14}$/.test(b)))];
-    if(!benim || bl.some(b=>!(b in benim))){ benim = benim || {}; for(const b of bl) if(!(b in benim)) benim[b] = null;
-      try { const { data } = await db.from("urun_ozet").select("barkod,stok,adet_90").in("barkod", [...bl, ...bl.map(b=>"0"+b)]); for(const r of data||[]) benim[r.barkod.replace(/^0(\d{13})$/,"$1")] = r; } catch(e){} }
-    s.benim = benim; depoAraCiz(s, q);
-    if(s.bitti){ $("#daDurum").textContent = `${tarihSaat(s.zaman)} itibarıyla depo ekranlarından alındı.`; return; }
-    $("#daDurum").textContent = "⏳ Diğer depolar aranıyor…";
-  }
-  $("#daDurum").textContent = "⏳ Eczane bilgisayarından cevap gelmedi. Bilgisayar ve Chrome açık mı?";
+    <div class="liste-ust"><div><h1>Depolarda: “${kacis(q)}”</h1><p id="daDurum">Bakılıyor…</p></div></div>
+    <div id="daSor"></div><div id="daSonuc"></div>`;
+  const benim = {}, ciz = s => { s.benim = benim; depoAraCiz(s, q); };
+  const stokEkle = async s => { const bl = [...new Set([...Object.values(s.depolar||{}), ...Object.values(s.eski||{})].flatMap(d=>(d.u||[]).map(x=>String(x.b||"").replace(/^0(\d{13})$/,"$1"))).filter(b=>/^\d{8,14}$/.test(b) && !(b in benim)))]; if(!bl.length) return false;
+    for(const b of bl) benim[b] = null;
+    try { const { data } = await db.from("urun_ozet").select("barkod,stok,adet_90").in("barkod", [...bl, ...bl.map(b=>"0"+b)]); for(const r of data||[]) benim[r.barkod.replace(/^0(\d{13})$/,"$1")] = r; return true; } catch(e){ return false; } };
+  const goster = s => { ciz(s); stokEkle(s).then(ok=>{ if(ok && burada() && $("#daSonuc")._s===s) ciz(s); }); $("#daSonuc")._s = s; };
+  const dugme = m => { if(!burada()) return; $("#daSor").innerHTML = `<button class="da-dugme" type="button" id="daCanli">🔄 ${m} <small>depo sitelerinden o anki fiyat, 10-30 saniye sürebilir</small></button>`; $("#daCanli").onclick = ()=>sor(true); };
+  let eldeki = null;
+  const sor = async zorla => {
+    $("#daSor").innerHTML = ""; const k = daAnahtar(q), a = DA_ACIK.get(k); let id = a && Date.now()-a.t<120000 ? a.id : null, bas = id ? a.t : Date.now();
+    $("#daDurum").textContent = "⏳ Depolara soruluyor…";
+    if(!id){ id = "a" + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+      try { if(!(await oturumKontrol())) return; await sepetIstekEkle([{ id, tip:"ara", q, durum:"bekliyor", zaman:new Date().toISOString() }]); DA_ACIK.set(k,{ id, t:bas=Date.now() }); }
+      catch(err){ if(burada()){ $("#daDurum").textContent = "✗ İstek gönderilemedi: " + (err.message||err); dugme("Tekrar dene"); } return; } }
+    const iz = {}; let geldi = false, uyari = false;
+    while(Date.now()-bas < 300000){
+      await new Promise(r=>setTimeout(r, Date.now()-bas<45000 ? 1000 : 4000));
+      if(!burada()) return;
+      let l = null; try { l = await ayarYeni("depo_ara_sonuc", iz, id); } catch(e){}
+      if(!burada()) return;
+      const s = l && l.find(x=>x.id===id);
+      if(s){ geldi = true; const bitti = daBitti(s); if(eldeki && !bitti) s.eski = eldeki.depolar; goster(s);
+        if(bitti){ DA_ACIK.delete(k); daGunlukYaz(q, s); eldeki = s; $("#daDurum").textContent = `${tarihSaat(s.zaman)} itibarıyla depo ekranlarından alındı.`; dugme("Yeniden sor"); return; }
+        const kalan = (s.sira||[]).filter(x=>!(s.depolar||{})[x]).map(x=>DEPO_AD[x]||x); $("#daDurum").textContent = `⏳ ${kalan.join(", ")||"Depolar"} aranıyor…`; }
+      else if(!geldi && !uyari && Date.now()-bas > 25000){ uyari = true; $("#daDurum").textContent = "⚠️ Eczane bilgisayarı cevap vermiyor, kapalı olabilir. Açılıp cevap gelirse burada görünür."; }
+    }
+    DA_ACIK.delete(k); $("#daDurum").textContent = geldi ? "⚠️ Bazı depolardan cevap gelmedi." : "⚠️ Eczane bilgisayarından cevap gelmedi. Bilgisayar ve Chrome açık mı?"; dugme("Tekrar dene");
+  };
+  // 1) bugün sorulduysa o cevap  2) günde iki kez çekilen liste (önce cihazdaki kopya)  3) ikisi de yoksa depoya sor
+  const gun = await daGunluk(q); if(!burada()) return;
+  let v = DEPO; if(!v){ const o = await idbOku("ay_depo_fiyat"); v = o && o.v; } if(!burada()) return;
+  const yaz = () => { goster(eldeki); $("#daDurum").textContent = eldeki.kayitli ? `${tarihSaat(eldeki.zaman)} itibarıyla alınan fiyatlar.${/^\d{8,14}$/.test(q)?"":" Aradığın burada yoksa depoya sor."}` : `${tarihSaat(eldeki.zaman)} itibarıyla depo ekranlarından alındı.`; dugme("Şimdi depoya sor"); };
+  const sec = v => { const kay = daKayitli(v, q); return gun && (!kay || new Date(gun.zaman) >= new Date(kay.zaman)) ? gun : kay; };
+  eldeki = sec(v); const bekleyen = DA_ACIK.get(daAnahtar(q)), acik = bekleyen && Date.now()-bekleyen.t<120000;
+  if(eldeki){ yaz(); if(acik) return sor(); }
+  let y = v; try { y = await depoYukle(); } catch(e){} if(!burada() || $("#daDurum").textContent.startsWith("⏳")) return;
+  const yeni = sec(y); if(yeni && (!eldeki || yeni.zaman!==eldeki.zaman)){ eldeki = yeni; yaz(); }
+  if(!eldeki) sor();
 }
 
 // program açılınca: şifre bu oturumda girildiyse rozeti arka planda güncelle
