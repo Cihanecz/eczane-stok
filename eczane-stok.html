@@ -1471,8 +1471,9 @@ function onListe(V){
     const r=onHesap(u,V,dm), a=(u.es||[u.barkod]).map(k=>V.alim[k]).filter(Boolean).sort((x,y)=>String(y.t).localeCompare(String(x.t)))[0], w=bek(u); r.bek=w; r.kisi=w.sip+w.rap;
     r.not = sepette.has(u.barkod) ? sepetYazi(u.barkod) : a && a.t>=stokGun ? "📦 yeni alış girilmiş"+(a.d?" ("+adKisalt(a.d)+")":"") : "";
     const birak=u.son_satis && gunFarki(u.son_satis)<-45, acil=r.gun<7 && !birak, bekler=w.sip>0 || (w.rap>0 && r.st<w.rap);
-    if(r.gs>=ON_GUNSAY && r.yok>=YOK_BAS && r.yok<=YOK_SON && r.hiz/r.kat*30>=3){ O.yok.push(r); if(!r.varD.length && !w.sip) continue; }
-    if((acil && !r.tek && (u.adet_90>=9 || r.gs>=ON_GUNSAY && r.yok>=YOK_BAS && r.hiz/r.kat*30>=3)) || bekler){ (r.not?O.yol:O.al).push(r); if(r.not) continue; }
+    const gelmez=r.gs>=ON_GUNSAY && r.yok>=YOK_BAS && r.hiz/r.kat*30>=3, alinir=(acil && !r.tek && (u.adet_90>=9 || gelmez)) || bekler;
+    if(gelmez && r.yok<=YOK_SON && !(r.varD.length && alinir)){ O.yok.push(r); continue; }   // bir ilaç tek yerde: depoda yoksa Gelmiyor'da, depoda varsa Bugün al'da
+    if(alinir){ (r.not?O.yol:O.al).push(r); if(r.not) continue; }
     else if(acil){ if(r.not) O.yol.push(r); else O.az.push(r); continue; }
     if(birak || r.not || r.tek) continue;
     if(r.gun>ON_DOLU) continue;   // elinde 1 aydan çok yetecek mal varsa MF için de aldırma
@@ -1484,7 +1485,7 @@ function onListe(V){
   O.mf.sort((a,b)=>b.ates-a.ates || b.en.net-a.en.net); O.risk.sort((a,b)=>b.ates-a.ates || b.risk.net-a.risk.net); O.az.sort((a,b)=>b.hiz-a.hiz);
   return O;
 }
-const ON_TAB = { al:["🔴","Bugün al","Çok satan ve bitenler. Hasta bekleyen en üstte."], mf:["🎁","MF fırsatı","Stoğu 1 aydan az kalmış, MF'si ödeme gününe kadar satılıp biter."], risk:["🎲","Risk al","Stoğu 1 aydan az kalmış; mal uzun sürede biter (en çok 6 ay) ama MF'si değer."], yok:["⏳","Gelmiyor","Çok gidiyordu, bitti ve 5 gündür gelmedi. 45 gün daha burada izlenir; gelince ya da süre dolunca kendiliğinden düşer."], az:["💤","Az satanlar","3 ayda 9 kutudan az satan ya da yalnız 1-2 hastaya giden, biten ürünler."], yol:["🚚","Yolda","Sepete gönderilmiş ya da alışı girilmiş, yeniden önerilmez."] };
+const ON_TAB = { al:["🔴","Bugün al","Çok satan ve bitenler. Hasta bekleyen en üstte."], mf:["🎁","MF fırsatı","Stoğu 1 aydan az kalmış, MF'si ödeme gününe kadar satılıp biter."], risk:["🎲","Risk al","Stoğu 1 aydan az kalmış; mal uzun sürede biter (en çok 6 ay) ama MF'si değer."], yok:["⏳","Gelmiyor","Çok gidiyordu, bitti ve 5 gündür gelmedi. 45 gün daha burada izlenir; depoda görünürse Bugün al'a geçer, gelince ya da süre dolunca kendiliğinden düşer."], az:["💤","Az satanlar","3 ayda 9 kutudan az satan ya da yalnız 1-2 hastaya giden, biten ürünler."], yol:["🚚","Yolda","Sepete gönderilmiş ya da alışı girilmiş, yeniden önerilmez."] };
 const onSure = g => g<75 ? g+" gün" : (g/30).toLocaleString("tr-TR",{maximumFractionDigits:1})+" ay";
 // hiçbir depo kendiliğinden seçili gelmez: eczane bir depodaki şarta basınca seçilir
 function onSecili(r){ const id=ON.sec.has(r.u.barkod) && ON.op.get(r.u.barkod); return (id && r.op.find(o=>o.id===id)) || null; }
@@ -1493,6 +1494,7 @@ function onSatir(r, tab){
   const b=kacis(r.u.barkod), o=onSecili(r), kac=onKat(r,o), Q=o?(o.a+o.m)*kac:0, K=r.K, sec=!!o, gun=o?Math.round((r.st+Q)/r.hiz):0;
   const ayda=K.top/3, satis = `Ayda <b>${ayda<1?"1'den az":"~"+sayi(Math.round(ayda))+" kutu"}</b> · Son 3 ay <b>${sayi(K.top)} kutu</b>` + (K.tur===2 ? `: ${[K.sgk?`🧾 SGK <b>${sayi(K.sgk)}</b>`:"", K.el?`💵 Elden <b>${sayi(K.el)}</b>`:"", K.dig?`📄 Diğer reçete <b>${sayi(K.dig)}</b>`:""].filter(Boolean).join(" · ")}` : K.tur===1 ? `: 🧾 Reçeteli <b>${sayi(K.rec)}</b> · 💵 Elden <b>${sayi(K.el)}</b>` : "");
   const et=[]; if(tab==="yok"){ et.push(["kirmizi",`⏳ ${r.yok} gündür gelmedi`]); et.push(r.varD.length?["yesil",`🟢 Şimdi depoda var: ${r.varD.map(k=>DEPO_AD[k]).join(", ")}`]:["",r.dv?"depolarda görünmüyor":"depo listesinde yok, ara"]); et.push(["",`ayda ~${sayi(Math.max(1,Math.round(r.hiz/r.kat*30)))} kutu gidiyordu${r.u.son_alis?" · son alış "+tarih(r.u.son_alis):""}`]); et.push(["",`${YOK_SON-r.yok} gün daha izlenir`]); }
+  if(tab==="al" && r.gs>=ON_GUNSAY && r.yok>=YOK_BAS && r.varD.length) et.push(["yesil",`🟢 ${r.yok} gündür yoktu, şimdi depoda var: ${r.varD.map(k=>DEPO_AD[k]).join(", ")}`]);
   if(r.bek.sip) et.push(["kirmizi",`👥 ${r.bek.sip} sipariş bekliyor`]); if(r.bek.rap) et.push(["kirmizi",`👥 ${r.bek.rap} raporlu hastanın ilaç günü geldi`]);
   if(r.ates) et.push(["amber",`🔥 Genelde ${r.tip?"%"+sayi(r.tip)+" MF":"MF yok"}, bugün %${sayi(Math.round(r.simdi))}`]); if(r.kotu) et.push(["",`Genelde %${sayi(r.tip)} MF oluyor, şimdilik az al`]);
   if(r.tek && tab==="az") et.push(["",`3 ayda yalnız ${r.gs} gün satıldı, 1-2 hastaya gidiyor`]);
